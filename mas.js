@@ -1,0 +1,156 @@
+/* Ampliación de éxitos. Formato por línea: intensidad~Artista~Canción;Canción */
+G.e80={n:"Éxitos 80s",y:"1980-1989",e:4,h:"",a:["Michael Jackson","Madonna","Luis Miguel","Timbiriche","Hombres G","Queen","Cyndi Lauper","Flans"]};
+G.e90={n:"Éxitos 90s",y:"1990-1999",e:4,h:"",a:["Shakira","Chayanne","Backstreet Boys","Spice Girls","Ricky Martin","Britney Spears","Fey","OV7"]};
+G.tec={n:"Techno y dance",e:5,h:"",a:["David Guetta","Tiësto","Avicii","Calvin Harris","Martin Garrix","Daft Punk","2 Unlimited","Technotronic"]};
+NOMIX.push("tec");
+const MAS={
+e80:`5~Michael Jackson~Billie Jean;Beat It;Thriller;Wanna Be Startin' Somethin';Smooth Criminal;The Way You Make Me Feel;Bad
+5~Madonna~Like a Virgin;Material Girl;Into the Groove;Holiday;La Isla Bonita;Like a Prayer
+5~Whitney Houston~I Wanna Dance with Somebody;How Will I Know
+5~Cyndi Lauper~Girls Just Want to Have Fun
+3~Cyndi Lauper~Time After Time
+5~Queen~Another One Bites the Dust;I Want to Break Free;Radio Ga Ga;Crazy Little Thing Called Love
+4~a-ha~Take On Me
+4~Eurythmics~Sweet Dreams (Are Made of This)
+5~Wham!~Wake Me Up Before You Go-Go
+5~Rick Astley~Never Gonna Give You Up
+5~Kenny Loggins~Footloose
+4~Irene Cara~Flashdance... What a Feeling;Fame
+5~Europe~The Final Countdown
+4~Survivor~Eye of the Tiger
+5~Men At Work~Down Under
+5~Dead Or Alive~You Spin Me Round
+4~The Police~Every Breath You Take
+4~Journey~Don't Stop Believin'
+4~Toto~Africa
+5~Bon Jovi~Livin' on a Prayer;You Give Love a Bad Name
+5~Van Halen~Jump
+4~Bill Medley~(I've Had) The Time of My Life
+4~Soft Cell~Tainted Love
+5~Lionel Richie~All Night Long
+5~Pointer Sisters~I'm So Excited
+4~Modern Talking~You're My Heart, You're My Soul;Cheri Cheri Lady;Brother Louie
+4~Luis Miguel~La Incondicional
+5~Luis Miguel~Ahora Te Puedes Marchar;Cuando Calienta el Sol
+4~Mecano~Maquillaje;Hoy No Me Puedo Levantar;Cruz de Navajas
+4~Hombres G~Devuélveme a Mi Chica;Venezia;Marta Tiene un Marcapasos
+4~Flans~No Controles;Bazar;Las Mil y Una Noches
+4~Timbiriche~Con Todos Menos Conmigo;Besos de Ceniza;Tú y Yo Somos Uno Mismo
+5~Chayanne~Fiesta en América
+5~Miguel Mateos~Cuando Seas Grande
+4~Soda Stereo~De Música Ligera;Persiana Americana
+4~Los Prisioneros~Tren al Sur
+4~Alaska y Dinarama~A Quién le Importa;Ni Tú Ni Nadie
+4~Enanitos Verdes~La Muralla Verde
+5~Los Toreros Muertos~Mi Agüita Amarilla
+4~Emmanuel~La Chica de Humo;Toda la Vida
+4~Yuri~Maldita Primavera
+4~Menudo~Súbete a Mi Moto`,
+e90:`5~Ricky Martin~La Copa de la Vida;Maria;Livin' la Vida Loca;Shake Your Bon-Bon
+5~Shakira~Estoy Aquí;Ojos Así;Ciega, Sordomuda
+3~Shakira~Antología
+5~Chayanne~Salomé;Boom Boom
+4~Chayanne~Dejaría Todo;Provócame
+5~Fey~Azúcar Amargo;Media Naranja
+4~OV7~Shabadabada;Enloquéceme
+4~Kabah~La Calle de las Sirenas
+5~Thalía~Piel Morena;Amor a la Mexicana
+5~Paulina Rubio~Mío
+5~Magneto~Vuela, Vuela
+4~Mercurio~Explota Corazón
+5~King África~La Bomba
+5~Azul Azul~La Bomba
+5~Los del Río~Macarena
+4~Backstreet Boys~Everybody (Backstreet's Back);I Want It That Way;Larger Than Life
+5~Spice Girls~Wannabe;Spice Up Your Life
+5~*NSYNC~Bye Bye Bye
+5~Britney Spears~...Baby One More Time;Oops!... I Did It Again
+5~Vengaboys~Boom, Boom, Boom, Boom!!;We Like to Party!
+5~Corona~The Rhythm of the Night
+5~Haddaway~What Is Love
+5~La Bouche~Be My Lover;Sweet Dreams
+5~Ace of Base~All That She Wants;The Sign
+5~Eiffel 65~Blue (Da Ba Dee)
+5~Aqua~Barbie Girl
+5~Lou Bega~Mambo No. 5 (A Little Bit of...)
+5~Will Smith~Gettin' Jiggy Wit It
+5~MC Hammer~U Can't Touch This
+5~Vanilla Ice~Ice Ice Baby
+4~No Doubt~Don't Speak
+4~Nirvana~Smells Like Teen Spirit
+5~Los Fabulosos Cadillacs~Matador;Mal Bicho
+4~Maná~Oye Mi Amor;Clavado en un Bar
+4~Enrique Iglesias~Bailamos
+4~Elvis Crespo~Suavemente`,
+tec:`5~Technotronic~Pump Up the Jam;Get Up
+5~2 Unlimited~Get Ready for This;No Limit;Twilight Zone
+5~Snap!~Rhythm Is a Dancer;The Power
+5~Culture Beat~Mr. Vain
+5~Darude~Sandstorm
+5~ATB~9 PM (Till I Come)
+5~Robert Miles~Children
+5~Zombie Nation~Kernkraft 400
+5~Alice Deejay~Better Off Alone
+4~Daft Punk~One More Time;Around the World;Get Lucky
+5~David Guetta~Titanium;When Love Takes Over;Without You;Play Hard;I'm Good (Blue)
+5~Avicii~Levels;Wake Me Up;The Nights
+5~Calvin Harris~Summer;This Is What You Came For;One Kiss;We Found Love
+5~Tiësto~The Business;Adagio for Strings
+5~Martin Garrix~Animals
+5~Swedish House Mafia~Don't You Worry Child
+5~Fatboy Slim~Right Here, Right Now
+5~LMFAO~Party Rock Anthem
+5~Black Eyed Peas~I Gotta Feeling;Pump It
+5~Pitbull~Timber;Give Me Everything
+5~Don Diablo~Cutting Shapes
+4~Kygo~Firestone
+5~Major Lazer~Lean On
+5~Edward Maya~Stereo Love
+5~Michel Teló~Ai Se Eu Te Pego`,
+csv:`4~Aniceto Molina~Fiesta Cumbiambera;El Año Viejo;El Garrobero;La Mariscada;La Baleada;Cumbia Con Sabor;La Pizza
+4~Orquesta San Vicente~San Vicente;Mosaico Tropical No. 1;La Vueltecita`,
+cmx:`4~Los Ángeles Azules~La Cadenita;Las Maravillas de la Vida;Cumbia del Infinito;Juventud
+4~La Sonora Dinamita~Se Me Perdió la Cadenita;Amor de Mis Amores;La Cumbia Barulera;Maruja
+4~Grupo Cañaveral~Echarme al Olvido
+4~Bronco~Adoro;Libros Tontos
+5~Selena~El Chico del Apartamento 512;La Carcacha
+4~Rayito Colombiano~La Cumbia del Río
+4~Grupo Bryndis~Secretos
+4~Los Ángeles de Charly~Te Voy a Enamorar
+5~La Sonora Santanera~La Boa;Luces de Nueva York;Perfume de Gardenias
+5~Margarita la Diosa de la Cumbia~Que Bello;Escándalo`,
+sal:`5~Grupo Niche~La Negra No Quiere;Buenaventura y Caney;Sin Sentimiento
+4~Joe Arroyo~Yamulemau;Suave Bruta
+4~El Gran Combo~Ojos Chinos;No Hago Más Na';Azuquita Pal Café;Un Verano en Nueva York
+4~Oscar D'León~Detalles
+4~Frankie Ruiz~Desnúdate Mujer;Mi Libertad;La Rueda
+3~Eddie Santiago~Lluvia;Que Locura Enamorarme de Ti
+4~Marc Anthony~Tu Amor Me Hace Bien;Contra la Corriente
+4~Willie Colón~Gitana;El Gran Varón
+4~Jerry Rivera~Cara de Niño
+4~Héctor Lavoe~El Cantante;Mi Gente
+5~La Sonora Ponceña~Fuego en el 23
+4~Tito Nieves~Fabricando Fantasías
+4~Luis Enrique~Yo No Sé Mañana
+5~Adolescentes Orquesta~Virgen
+5~Sonora Carruseles~Micaela`,
+mer:`5~Juan Luis Guerra~A Pedir Su Mano;Como Abeja al Panal;La Cosquillita;El Costo de la Vida
+5~Elvis Crespo~Luna Llena
+5~Wilfrido Vargas~El Baile del Perrito;Volveré
+5~Los Hermanos Rosario~Rompecintura;Esa Morena;La Coquetona
+4~Olga Tañón~Basta Ya
+5~Toño Rosario~Alegría
+5~Fernando Villalona~Carnaval
+5~Proyecto Uno~Está Pegao
+5~Fulanito~La Novela
+5~Las Chicas Del Can~El Negro No Puede
+5~Rikarena~Cuando el Amor se Daña
+5~Oro Sólido~La Abusadora
+5~Los Toros Band~Si Me Vas a Dejar
+5~Ramón Orlando~Te Compro Tu Novia
+5~Sandy & Papo~Mueve Mueve;El Mueve Mueve`
+};
+for(const k in MAS){
+  const l=MAS[k].split("\n").flatMap(r=>{const [e,a,s]=r.split("~");return s.split(";").map(n=>`${n}|${a}|${e}`)});
+  G[k].h=(G[k].h?G[k].h+"\n":"")+l.join("\n");
+}

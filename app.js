@@ -7,7 +7,7 @@ const say=t=>$("msg").textContent=t||"";
 const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
 const base=s=>s.replace(/^(.+?)\s*[(\[].*$/,"$1").replace(/ - .*$/,"");
 const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-const NEED="playlist-modify-private", STALE=14*864e5, LIST=60, LOW=8;
+const NEED="playlist-modify-private", STALE=14*864e5, VER=3, NOW_MAX=12, LIST=60, LOW=8;
 
 let mode=get("mode",null), list=get("list",[]), pos=get("pos",-1), reqs=get("reqs",[]), energy=get("energy",3), when=get("when","end");
 let played=new Set(get("played",[])), banned=new Set(get("banned",[]));
@@ -56,7 +56,7 @@ const BAD=/karaoke|tribute|tributo|made famous|en el estilo|originally performed
 const LIVE=/\b(live|en vivo|en directo|remix|acoustic|acústic)/i;
 const hitsOf=k=>k==="res"?get("hit2_res",RESCATE):get("hit2_"+k,G[k].h), artsOf=k=>k==="res"?[]:get("art2_"+k,G[k].a);
 const inMix=k=>get("mix_"+k,!NOMIX.includes(k));
-const parse=t=>t.split("\n").map(l=>l.split("|").map(s=>s.trim())).filter(p=>p[0]&&p[1]).map(p=>({n:p[0],a:p[1],e:Math.min(5,Math.max(1,+p[2]||3))}));
+const parse=t=>[...new Map(t.split("\n").map(l=>l.split("|").map(s=>s.trim())).filter(p=>p[0]&&p[1]).map(p=>[norm(p[0])+"|"+norm(p[1]),p])).values()].map(p=>({n:p[0],a:p[1],e:Math.min(5,Math.max(1,+p[2]||3))}));
 const slim=(t,g,e,tier)=>({u:t.uri,n:t.name,a:t.artists.map(a=>a.name).join(", "),i:(t.album.images||[]).at(-2)?.url||(t.album.images||[])[0]?.url||"",d:t.duration_ms,x:!!t.explicit,g,e,tier});
 const okTrack=t=>t&&t.uri&&t.is_playable!==false&&!BAD.test(t.name+" "+t.album.name+" "+t.artists.map(a=>a.name).join(" "));
 const byArtist=(t,a)=>t.artists.some(x=>{const p=norm(x.name),q=norm(a);return p.includes(q)||(p.length>4&&q.includes(p))});
@@ -68,10 +68,15 @@ async function findHit(h,g){
   const it=(await search(`track:"${base(h.n).replace(/"/g,"")}" artist:"${h.a.replace(/"/g,"")}"`)).filter(t=>byArtist(t,h.a)&&sameSong(t,h.n));
   const t=it.find(t=>!LIVE.test(t.name))||it[0]; return t?slim(t,g,h.e,1):null;
 }
-const loading={};
+const loading={}, ids=get("ids",{});
+const hid=h=>norm(h.n)+"|"+norm(h.a);
+async function lookup(h,g){ // cada éxito se busca una sola vez y queda guardado en la tablet
+  const id=hid(h); if(!(id in ids)){ids[id]=await findHit(h,g)||0;set("ids",ids)}
+  return ids[id]?{...ids[id],g,e:h.e,tier:1}:null;
+}
 function pool(k){
   if(pools[k])return Promise.resolve(pools[k]);
-  const c=get("pool_"+k,null); if(c&&Date.now()-c.t<STALE)return Promise.resolve(pools[k]=c.l);
+  const c=get("pool_"+k,null); if(c&&c.v===VER&&Date.now()-c.t<STALE)return Promise.resolve(pools[k]=c.l);
   return loading[k]||(loading[k]=makePool(k).finally(()=>delete loading[k]));
 }
 async function makePool(k){
@@ -82,12 +87,14 @@ async function makePool(k){
     const it=await search(free?s.slice(1)+y:`artist:"${s}"${y}`);
     it.filter(t=>free||byArtist(t,s)).forEach((t,i)=>raw.push([t,i]));
   });
-  const miss=[];
+  const miss=[]; let todo=0, budget=NOW_MAX;
   hits.forEach((h,i)=>{const m=raw.find(([t])=>byArtist(t,h.a)&&sameSong(t,h.n)&&!LIVE.test(t.name));m?add(slim(m[0],g,h.e,1)):miss.push(h)});
   const lost=[];
-  await each(miss,async h=>{const t=await findHit(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")});
+  await each(miss,async h=>{
+    if(!(hid(h) in ids)&&budget--<=0){todo++;return}
+    const t=await lookup(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")});
   raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<5&&!LIVE.test(t.name)?2:3)));
-  pools[k]=out; set("pool_"+k,{t:Date.now(),l:out,lost}); return out;
+  pools[k]=out; set("pool_"+k,{v:VER,t:Date.now(),l:out,lost,todo}); return out;
 }
 const usable=(l,skip)=>l.filter(t=>!banned.has(t.u)&&!skip.has(t.u)&&!($("clean").checked&&t.x)&&!($("only").checked&&t.tier>2));
 const heat=e=>Math.pow(2,(e-3)*(energy-3)*1.1);
@@ -121,17 +128,29 @@ async function prepare(quiet){
   if(!quiet)slow=false; if(prepping)return; prepping=true; slow=!!quiet;
   try{for(const k of [...KEYS,"res"]){if(!quiet)say("Preparando "+(G[k]?.n||"Rescate")+"...");await pool(k)}if(!quiet)say("Música lista")}
   catch(e){if(!quiet)say(e.message)}
-  prepping=false; slow=false; report();
+  prepping=false; slow=false; report(); fill();
+}
+let filling=false;
+async function fill(){ // completa en segundo plano, despacio, los éxitos que faltan
+  if(filling)return; filling=true;
+  try{for(const k of [...KEYS,"res"]){
+    if(!get("pool_"+k,null)?.todo)continue;
+    const g=k==="res"?"Rescate":G[k].n;
+    for(const h of parse(hitsOf(k)))if(!(hid(h) in ids)){await lookup(h,g);await wait(2500)}
+    delete pools[k];set("pool_"+k,null);await pool(k);report();
+  }}catch(e){setTimeout(fill,Math.max(6e4,coolUntil-Date.now()))}
+  filling=false;
 }
 function report(){
   const r=$("report"); r.replaceChildren();
   for(const k of [...KEYS,"res"]){
     const c=get("pool_"+k,null), p=document.createElement("div");
     if(c){const a=c.l.filter(t=>t.tier===1).length,b=usable(c.l,new Set());
-      p.textContent=`${G[k]?.n||"Rescate"}: ${a} éxitos, ${b.length} canciones disponibles, ${(b.reduce((s,t)=>s+t.d,0)/36e5).toFixed(1)} h`+(c.lost?.length?". No encontradas: "+c.lost.join(", "):"");}
+      p.textContent=`${G[k]?.n||"Rescate"}: ${a} éxitos, ${b.length} canciones disponibles, ${(b.reduce((s,t)=>s+t.d,0)/36e5).toFixed(1)} h`+(c.todo?`, faltan ${c.todo} por buscar`:"")+(c.lost?.length?". No encontradas: "+c.lost.join(", "):"");}
     else p.textContent=`${G[k]?.n||"Rescate"}: sin preparar`;
     r.append(p);
   }
+  const n=document.createElement("p");n.textContent="Éxitos ya buscados: "+Object.keys(ids).length;r.prepend(n);
 }
 
 /* ---------- Reproducción ---------- */
