@@ -7,11 +7,11 @@ const say=t=>$("msg").textContent=t||"";
 const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
 const base=s=>s.replace(/^(.+?)\s*[(\[].*$/,"$1").replace(/ - .*$/,"");
 const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-const NEED="playlist-modify-private", STALE=14*864e5, VER=3, NOW_MAX=12, LIST=60, LOW=8;
+const NEED="playlist-modify-private", STALE=14*864e5, VER=3, NOW_MAX=12, GAP_SLOW=2500, GAP_FAST=350, LIST=60, LOW=8;
 
 let mode=get("mode",null), list=get("list",[]), pos=get("pos",-1), reqs=get("reqs",[]), energy=get("energy",3), when=get("when","end");
 let played=new Set(get("played",[])), banned=new Set(get("banned",[]));
-let info=get("info",{}), pools={}, pending=null, now=null, moving=false, seq=0, endT=null, pollT=null, coolUntil=0, prepping=false, slow=false;
+let info=get("info",{}), pools={}, pending=null, now=null, moving=false, seq=0, endT=null, pollT=null, coolUntil=get("cool",0), strikes=0, lastQ=0, prepping=false, slow=false;
 
 /* ---------- Sesión (PKCE, sin client secret) ---------- */
 async function login(){
@@ -38,9 +38,9 @@ async function api(path,opt={},retry=2){
   const r=await fetch("https://api.spotify.com/v1"+path,{method:opt.method||"GET",headers:{Authorization:"Bearer "+t.a,"Content-Type":"application/json"},body:opt.body?JSON.stringify(opt.body):undefined});
   if(r.status===401&&retry){await refresh();return api(path,opt,retry-1)}
   if(r.status===429){
-    const s=+r.headers.get("Retry-After")||5;
+    const h=+r.headers.get("Retry-After"), s=h||[30,60,180,600][Math.min(strikes++,3)];
     if(s<=15&&retry){await wait(s*1e3);return api(path,opt,retry-1)}
-    if(path.startsWith("/search")){coolUntil=Date.now()+s*1e3;return api(path,opt,0)}
+    if(path.startsWith("/search")){coolUntil=Date.now()+s*1e3;set("cool",coolUntil);status();return api(path,opt,0)}
     throw new Error("Spotify está saturado. Intenta de nuevo en "+s+" s");
   }
   const txt=await r.text(); let j=null; try{j=JSON.parse(txt)}catch(e){}
@@ -61,40 +61,55 @@ const slim=(t,g,e,tier)=>({u:t.uri,n:t.name,a:t.artists.map(a=>a.name).join(", "
 const okTrack=t=>t&&t.uri&&t.is_playable!==false&&!BAD.test(t.name+" "+t.album.name+" "+t.artists.map(a=>a.name).join(" "));
 const byArtist=(t,a)=>t.artists.some(x=>{const p=norm(x.name),q=norm(a);return p.includes(q)||(p.length>4&&q.includes(p))});
 const sameSong=(t,n)=>{const p=norm(base(t.name)),q=norm(base(n));return p===q||(q.length>4&&p.startsWith(q))||(p.length>4&&q.startsWith(p))};
-const memo=new Map();
-const search=async q=>{if(!memo.has(q)){const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10}));memo.set(q,j.tracks.items.filter(okTrack))}return memo.get(q)};
-async function each(arr,fn){let i=0;await Promise.all([0,1,2].map(async()=>{while(i<arr.length){await fn(arr[i++]);await wait(slow?2500:250)}}))}
+const memo=new Map(Object.entries(get("memo",{}))), inflight=new Map();
+const lite=t=>({uri:t.uri,name:t.name,explicit:t.explicit,duration_ms:t.duration_ms,album:{name:t.album.name,images:(t.album.images||[]).slice(-2)},artists:t.artists.map(a=>({name:a.name}))});
+let gate=Promise.resolve();
+const turn=()=>gate=gate.then(async()=>{const g=slow?GAP_SLOW:GAP_FAST, d=lastQ+g-Date.now();if(d>0)await wait(Math.min(d,g));lastQ=Date.now()});
+const search=q=>{
+  if(memo.has(q))return Promise.resolve(memo.get(q));
+  if(!inflight.has(q))inflight.set(q,(async()=>{
+    await turn(); const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10}));
+    strikes=0; const l=j.tracks.items.filter(okTrack).map(lite); memo.set(q,l); set("memo",Object.fromEntries(memo)); return l;
+  })().finally(()=>inflight.delete(q)));
+  return inflight.get(q);
+};
+async function each(arr,fn){let i=0;await Promise.all([0,1,2].map(async()=>{while(i<arr.length){await fn(arr[i++])}}))}
 async function findHit(h,g){
   const it=(await search(`track:"${base(h.n).replace(/"/g,"")}" artist:"${h.a.replace(/"/g,"")}"`)).filter(t=>byArtist(t,h.a)&&sameSong(t,h.n));
   const t=it.find(t=>!LIVE.test(t.name))||it[0]; return t?slim(t,g,h.e,1):null;
 }
-const loading={}, ids=get("ids",{});
+const loading={}, partial=new Set(), ids=get("ids",{});
 const hid=h=>norm(h.n)+"|"+norm(h.a);
 async function lookup(h,g){ // cada éxito se busca una sola vez y queda guardado en la tablet
   const id=hid(h); if(!(id in ids)){ids[id]=await findHit(h,g)||0;set("ids",ids)}
   return ids[id]?{...ids[id],g,e:h.e,tier:1}:null;
 }
 function pool(k){
-  if(pools[k])return Promise.resolve(pools[k]);
+  if(pools[k]&&(!partial.has(k)||Date.now()<coolUntil))return Promise.resolve(pools[k]);
   const c=get("pool_"+k,null); if(c&&c.v===VER&&Date.now()-c.t<STALE)return Promise.resolve(pools[k]=c.l);
   return loading[k]||(loading[k]=makePool(k).finally(()=>delete loading[k]));
 }
 async function makePool(k){
   const g=k==="res"?"Rescate":G[k].n, ge=k==="res"?5:G[k].e, hits=parse(hitsOf(k)), out=[], seen=new Set(), raw=[], got=new Set();
   const add=t=>{const key=norm(base(t.n))+"|"+norm(t.a.split(",")[0]);if(!seen.has(key)){seen.add(key);out.push(t)}};
-  await each(artsOf(k),async s=>{
+  let blocked=null;
+  await each(artsOf(k),async s=>{if(blocked)return;try{
     const free=s.startsWith("?"), y=G[k].y?" year:"+G[k].y:"";
     const it=await search(free?s.slice(1)+y:`artist:"${s}"${y}`);
     it.filter(t=>free||byArtist(t,s)).forEach((t,i)=>raw.push([t,i]));
-  });
+  }catch(e){blocked=e}});
   const miss=[]; let todo=0, budget=NOW_MAX;
-  hits.forEach((h,i)=>{const m=raw.find(([t])=>byArtist(t,h.a)&&sameSong(t,h.n)&&!LIVE.test(t.name));m?add(slim(m[0],g,h.e,1)):miss.push(h)});
+  hits.forEach((h,i)=>{const m=raw.find(([t])=>byArtist(t,h.a)&&sameSong(t,h.n)&&!LIVE.test(t.name));if(!m)return miss.push(h);
+    const t=slim(m[0],g,h.e,1); add(t); ids[hid(h)]=ids[hid(h)]||t});
+  set("ids",ids);
   const lost=[];
   await each(miss,async h=>{
-    if(!(hid(h) in ids)&&budget--<=0){todo++;return}
-    const t=await lookup(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")});
+    if(!(hid(h) in ids)&&(blocked||budget--<=0)){todo++;return}
+    try{const t=await lookup(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")}catch(e){blocked=e;todo++}});
   raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<5&&!LIVE.test(t.name)?2:3)));
-  pools[k]=out; set("pool_"+k,{v:VER,t:Date.now(),l:out,lost,todo}); return out;
+  if(blocked){if(!out.length)throw blocked;pools[k]=out;partial.add(k);return out} // incompleto: no se guarda
+  pools[k]=out; partial.delete(k);
+  set("pool_"+k,{v:VER,t:Date.now(),l:out,lost,todo}); return out;
 }
 const usable=(l,skip)=>l.filter(t=>!banned.has(t.u)&&!skip.has(t.u)&&!($("clean").checked&&t.x)&&!($("only").checked&&t.tier>2));
 const heat=e=>Math.pow(2,(e-3)*(energy-3)*1.1);
@@ -124,22 +139,43 @@ async function build(m,n,skip){
   }
   out.forEach(t=>info[t.u]=t); return out.slice(0,n);
 }
-async function prepare(quiet){
-  if(!quiet)slow=false; if(prepping)return; prepping=true; slow=!!quiet;
-  try{for(const k of [...KEYS,"res"]){if(!quiet)say("Preparando "+(G[k]?.n||"Rescate")+"...");await pool(k)}if(!quiet)say("Música lista")}
-  catch(e){if(!quiet)say(e.message)}
-  prepping=false; slow=false; report(); fill();
+let doing="";
+function status(){
+  const w=Math.ceil((coolUntil-Date.now())/1000), el=$("state");
+  el.textContent=w>0?"Spotify pausó las búsquedas. Se reintenta solo en "+(w>90?Math.ceil(w/60)+" min":w+" s")+". La música preparada sigue funcionando.":doing;
+  const n=$("count");if(n)n.textContent="Éxitos ya buscados: "+done()+" de "+total();
 }
-let filling=false;
-async function fill(){ // completa en segundo plano, despacio, los éxitos que faltan
-  if(filling)return; filling=true;
+const allIds=()=>[...new Set([...KEYS,"res"].flatMap(k=>parse(hitsOf(k)).map(hid)))];
+const total=()=>allIds().length, done=()=>allIds().filter(i=>i in ids).length;
+async function prepare(quiet){
+  if(prepping)return; prepping=true; slow=true;
   try{for(const k of [...KEYS,"res"]){
-    if(!get("pool_"+k,null)?.todo)continue;
+    const c=get("pool_"+k,null); if(c&&c.v===VER&&Date.now()-c.t<STALE)continue;
+    doing="Preparando "+(G[k]?.n||"Rescate")+"..."; status(); await pool(k); report();
+  }}catch(e){if(!quiet)say(e.message)}
+  prepping=false; doing=""; report(); fill();
+}
+let filling=false, again=null;
+async function fill(){ // completa despacio los éxitos que faltan y los agrega al género
+  if(filling)return; filling=true; slow=true; clearTimeout(again);
+  try{for(const k of [...KEYS,"res"]){
+    let c=get("pool_"+k,null); if(!c){await pool(k);report();c=get("pool_"+k,null)}
+    if(!c)throw new Error("Falta terminar "+(G[k]?.n||"Rescate")+". Se reintenta solo");
+    if(!c.todo)continue;
     const g=k==="res"?"Rescate":G[k].n;
-    for(const h of parse(hitsOf(k)))if(!(hid(h) in ids)){await lookup(h,g);await wait(2500)}
-    delete pools[k];set("pool_"+k,null);await pool(k);report();
-  }}catch(e){setTimeout(fill,Math.max(6e4,coolUntil-Date.now()))}
-  filling=false;
+    for(const h of parse(hitsOf(k))){
+      if(hid(h) in ids)continue;
+      doing="Buscando "+g+": "+h.n; status();
+      const t=await lookup(h,g); c.todo=Math.max(0,c.todo-1);
+      if(t){if(!c.l.some(x=>x.u===t.u))c.l.push(t)}else(c.lost=c.lost||[]).push(h.n+" ("+h.a+")");
+      set("pool_"+k,c); pools[k]=c.l; status();
+    }
+    for(const h of parse(hitsOf(k))){const t=ids[hid(h)];if(t&&!c.l.some(x=>x.u===t.u))c.l.push({...t,g,e:h.e,tier:1})}
+    c.todo=0; set("pool_"+k,c); pools[k]=c.l; report();
+  }
+  doing="Toda la música está preparada."}
+  catch(e){doing=e.message; again=setTimeout(fill,Math.max(6e4,coolUntil-Date.now()+2000))}
+  filling=false; slow=false; report();
 }
 function report(){
   const r=$("report"); r.replaceChildren();
@@ -150,7 +186,7 @@ function report(){
     else p.textContent=`${G[k]?.n||"Rescate"}: sin preparar`;
     r.append(p);
   }
-  const n=document.createElement("p");n.textContent="Éxitos ya buscados: "+Object.keys(ids).length;r.prepend(n);
+  const n=document.createElement("p");n.id="count";r.prepend(n);status();
 }
 
 /* ---------- Reproducción ---------- */
@@ -188,8 +224,8 @@ const rest=()=>list.slice(pos+1);
 const inSet=()=>now&&(list.includes(now.u)||now.req);
 /* Arma lista nueva para un modo y la pone ya, o la deja lista para el final de la canción */
 const change=run(async(m,label,force)=>{
-  const my=++seq; slow=false; say("Buscando éxitos...");
-  const l=await build(m,LIST,new Set(now?[now.u]:[])); if(my!==seq)return;
+  const my=++seq; const wasSlow=slow; slow=false; say("Buscando éxitos...");
+  const l=await build(m,LIST,new Set(now?[now.u]:[])).finally(()=>slow=wasSlow); if(my!==seq)return;
   if(!l.length)throw new Error("No hay canciones disponibles con estos filtros");
   const uris=l.map(t=>t.u);
   if(force||when==="now"||!now?.playing||!inSet())await start(uris,m);
@@ -243,6 +279,7 @@ function paint(){
   const nx=[...reqs.map(u=>[u,1]),...(pending?pending.uris:rest()).map(u=>[u,0])].slice(0,5);
   $("next").replaceChildren(...nx.map(([u,r])=>{const l=document.createElement("li"),t=info[u];l.textContent=(t?t.n+" - "+t.a:"Canción")+(r?" (pedido)":"");return l}));
 }
+setInterval(status,1000);
 setInterval(()=>{if(!now)return;const p=Math.min(now.d,now.p+(now.playing?Date.now()-now.at:0));$("prog").style.width=p/now.d*100+"%";$("el").textContent=mmss(p);$("left").textContent="Faltan "+mmss(now.d-p)},500);
 async function lock(){try{await navigator.wakeLock.request("screen")}catch(e){}}
 

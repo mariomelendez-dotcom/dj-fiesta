@@ -192,7 +192,7 @@ El Baile de la Gallina|Banda Zeta|5`,a:["Banda Machos","Banda Maguey","Mi Banda 
 sal:{n:"Salsa bailable",e:4,h:`Cali Pachanguero|Grupo Niche|5
 Gotas de Lluvia|Grupo Niche|3
 Una Aventura|Grupo Niche|4
-La Rebelión|Joe Arroyo|5
+Rebelión|Joe Arroyo|5
 En Barranquilla Me Quedo|Joe Arroyo|5
 Tania|Joe Arroyo|4
 Llorarás|Oscar D'León|5
@@ -303,7 +303,7 @@ Gasolina|Daddy Yankee|5
 Danza Kuduro|Don Omar|5
 La Vida Es un Carnaval|Celia Cruz|5
 Vivir Mi Vida|Marc Anthony|5
-La Rebelión|Joe Arroyo|5
+Rebelión|Joe Arroyo|5
 Cali Pachanguero|Grupo Niche|5
 Bidi Bidi Bom Bom|Selena|5
 Mil Horas|La Sonora Dinamita|5
