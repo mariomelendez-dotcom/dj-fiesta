@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101418">
+<title>DJ de Fiesta</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101418;color:#eef1f4;font-family:system-ui,Roboto,sans-serif;padding:16px;max-width:1000px;margin:auto}
+h1{font-size:22px;margin:4px 0 14px}
+section{background:#1a2027;border-radius:14px;padding:16px;margin-bottom:14px}
+button{font:inherit;border:0;border-radius:10px;padding:14px;background:#2a333d;color:#eef1f4;cursor:pointer}
+button.on{background:#1db954;color:#07130b;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.grid button{min-height:68px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>button{flex:1}
+input,textarea,select{font:inherit;width:100%;background:#0c0f12;color:#eef1f4;border:1px solid #3a4550;border-radius:8px;padding:10px}
+#track{font-size:24px;font-weight:700}
+.muted{color:#9aa7b4;font-size:14px}
+#msg{min-height:20px;color:#ffd479;margin-bottom:8px}
+ol{padding-left:22px;margin:8px 0}
+[hidden]{display:none!important}
+summary{cursor:pointer;font-weight:600}
+code{word-break:break-all;color:#8fe3ad}
+label{display:flex;gap:8px;align-items:center}
+label input{width:auto}
+</style>
+</head>
+<body>
+<h1>DJ de Fiesta</h1>
+<div id="msg"></div>
+
+<section id="setup">
+  <p>1. En developer.spotify.com/dashboard crea una app con "Web API" y esta Redirect URI:<br><code id="redir"></code></p>
+  <p>2. Pega aquí el Client ID (nunca el Client Secret):</p>
+  <input id="cid" autocomplete="off">
+  <p><button id="login" class="on">Conectar con Spotify</button></p>
+</section>
+
+<div id="app" hidden>
+  <section>
+    <div id="track">Elige un género para empezar</div>
+    <div id="artist" class="muted"></div>
+    <div id="next" class="muted"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="pause">Pausar / Seguir</button>
+      <button id="skip">Saltar</button>
+      <button id="ban">No volver a poner</button>
+    </div>
+  </section>
+  <section>
+    <div class="row" style="margin-bottom:10px">
+      <button id="mix">Mix de fiesta (todas las edades)</button>
+    </div>
+    <div id="genres" class="grid"></div>
+    <p class="row">
+      <label><input type="checkbox" id="clean" checked> Filtro familiar (sin canciones marcadas como explícitas)</label>
+    </p>
+  </section>
+  <section>
+    <details>
+      <summary>Ajustar artistas y géneros del Mix</summary>
+      <p class="muted">Un artista o búsqueda por línea. Las líneas que empiezan con ? son búsquedas libres.</p>
+      <select id="sel"></select>
+      <textarea id="list" rows="12"></textarea>
+      <label><input type="checkbox" id="inmix"> Incluir este género en el Mix de fiesta</label>
+      <p class="row"><button id="save">Guardar</button><button id="reset">Restaurar original</button><button id="logout">Cerrar sesión</button></p>
+    </details>
+  </section>
+</div>
+
+<script>
+const G = {
+ csv:["Cumbia salvadoreña",null,["Hermanos Flores","Orquesta San Vicente","Marito Rivera","Grupo Bravo","Aniceto Molina","Jhosse Lora","Fiebre Amarilla","Chanchona de Arcadio","?cumbia salvadoreña","?chanchona salvadoreña"]],
+ cmx:["Cumbia mexicana",null,["Los Ángeles Azules","Grupo Cañaveral","Los Ángeles de Charly","La Sonora Dinamita","La Sonora Santanera","Rayito Colombiano","Celso Piña","Aarón y su Grupo Ilusión","Los Askis","Bronco","Selena"]],
+ old:["Reguetón old school","1998-2012",["Daddy Yankee","Don Omar","Wisin & Yandel","Tego Calderón","Héctor & Tito","Ivy Queen","Zion & Lennox","Alexis & Fido","Nicky Jam","Angel & Khriz"]],
+ per:["Perreo","2003-2026",["Plan B","Jowell & Randy","Ñengo Flow","De La Ghetto","Arcángel","Alexis & Fido","Yaga & Mackie","Dálmata","?perreo"]],
+ new:["Reguetón nuevo","2019-2026",["Bad Bunny","Karol G","Feid","Rauw Alejandro","Myke Towers","Ozuna","J Balvin","Maluma","Young Miko","Quevedo"]],
+ dis:["Disco","1974-1984",["Bee Gees","Donna Summer","Earth, Wind & Fire","CHIC","Gloria Gaynor","KC & The Sunshine Band","Village People","ABBA","Boney M.","Kool & The Gang","Sister Sledge","Michael Jackson"]],
+ rnr:["Rock & roll",null,["Elvis Presley","Chuck Berry","Little Richard","Jerry Lee Lewis","Bill Haley","Buddy Holly","Enrique Guzmán","Los Teen Tops","César Costa","Alberto Vázquez","Angélica María"]],
+ mam:["Mambo",null,["Pérez Prado","Tito Puente","Tito Rodríguez","Beny Moré","Machito","Xavier Cugat"]],
+ que:["Quebradita",null,["Banda Machos","Banda Maguey","Mi Banda El Mexicano","Banda Arkángel R-15","Banda Vallarta Show","Banda Zeta","?quebradita"]],
+ sal:["Salsa bailable",null,["Grupo Niche","Joe Arroyo","Oscar D'León","El Gran Combo","Frankie Ruiz","Eddie Santiago","Gilberto Santa Rosa","Jerry Rivera","Marc Anthony","Willie Colón","Celia Cruz","Guayacán Orquesta","La Sonora Ponceña"]],
+ mer:["Merengue",null,["Juan Luis Guerra","Elvis Crespo","Wilfrido Vargas","Sergio Vargas","Los Hermanos Rosario","Olga Tañón","Eddy Herrera","Toño Rosario","Las Chicas Del Can","Proyecto Uno","Fernando Villalona"]],
+ ban:["Banda",null,["Banda MS","Banda El Recodo","La Arrolladora Banda El Limón","La Adictiva","Julión Álvarez","Banda Los Recoditos","Calibre 50","La Original Banda El Limón"]],
+ vil:["Villancicos",null,["?villancicos","?villancicos navideños","?canciones navideñas en español","?Tatiana navidad","?Luis Miguel navidad","?Pandora navidad","?José Feliciano Feliz Navidad"]],
+ ins:["Instrumental para comer",null,["Richard Clayderman","Kenny G","Ray Conniff","Paul Mauriat","André Rieu","Raúl Di Blasio","?bossa nova instrumental lounge","?piano lounge instrumental","?spanish guitar instrumental"]]
+};
+const NOMIX=["vil","ins","per"], LIST=50, LOW=15;
+const $=id=>document.getElementById(id);
+const get=(k,d)=>{try{const v=localStorage.getItem("dj_"+k);return v===null?d:JSON.parse(v)}catch(e){return d}};
+const set=(k,v)=>{try{localStorage.setItem("dj_"+k,JSON.stringify(v))}catch(e){}};
+const redirect=location.origin+location.pathname;
+const say=t=>$("msg").textContent=t||"";
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+let mode=get("mode",null), list=[], meta={}, current=null, busy=false;
+let played=new Set(get("played",[])), banned=new Set(get("banned",[]));
+const cache=new Map();
+const sources=k=>get("src_"+k,G[k][2]);
+const inMix=k=>get("mix_"+k,!NOMIX.includes(k));
+
+/* Autorización (PKCE, sin client secret) */
+async function login(){
+  const id=$("cid").value.trim(); if(!id)return say("Falta el Client ID");
+  set("cid",id);
+  const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const ver=[...crypto.getRandomValues(new Uint8Array(64))].map(x=>abc[x%abc.length]).join("");
+  set("ver",ver);
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ver));
+  const ch=btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  location.href="https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:id,response_type:"code",redirect_uri:redirect,code_challenge_method:"S256",code_challenge:ch,scope:"user-read-playback-state user-modify-playback-state"});
+}
+async function token(body){
+  const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:get("cid",""),...body})});
+  const j=await r.json();
+  if(!r.ok){if(j.error==="invalid_grant")set("tok",null);throw new Error("Sesión de Spotify: "+(j.error_description||j.error))}
+  const old=get("tok",{})||{};
+  set("tok",{a:j.access_token,r:j.refresh_token||old.r,exp:Date.now()+(j.expires_in-60)*1000});
+}
+async function api(path,opt={},retry=2){
+  let t=get("tok",null); if(!t)throw new Error("Vuelve a conectar Spotify (recarga la página)");
+  if(Date.now()>t.exp){await token({grant_type:"refresh_token",refresh_token:t.r});t=get("tok")}
+  const r=await fetch("https://api.spotify.com/v1"+path,{method:opt.method||"GET",headers:{Authorization:"Bearer "+t.a,"Content-Type":"application/json"},body:opt.body?JSON.stringify(opt.body):undefined});
+  if(r.status===401&&retry){t.exp=0;set("tok",t);return api(path,opt,retry-1)}
+  if(r.status===429&&retry){await wait((+r.headers.get("Retry-After")||3)*1000);return api(path,opt,retry-1)}
+  const txt=await r.text(); let j=null; try{j=JSON.parse(txt)}catch(e){}
+  if(!r.ok)throw new Error("Spotify "+r.status+": "+(j?.error?.message||txt));
+  return j;
+}
+
+/* Selección de canciones */
+async function search(q,offset){
+  const key=q+"|"+offset;
+  if(!cache.has(key)){
+    const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10,offset}));
+    cache.set(key,j.tracks.items.filter(Boolean));
+  }
+  return cache.get(key);
+}
+const BAD=/karaoke|tribute|tributo|made famous|en el estilo|originally performed|ringtone/i;
+async function candidates(k){
+  const src=sources(k); if(!src.length)return [];
+  const s=src[rnd(src.length)].trim(), free=s.startsWith("?"), years=G[k][1];
+  const q=free?s.slice(1):'artist:"'+s+'"'+(years?" year:"+years:"");
+  let items=await search(q,rnd(4)*10);
+  if(!items.length)items=await search(q,0);
+  const want=norm(s);
+  return items.filter(t=>
+    (free||t.artists.some(a=>norm(a.name).includes(want))) &&
+    !BAD.test(t.name+" "+t.album.name+" "+t.artists.map(a=>a.name).join(" ")) &&
+    !($("clean").checked&&t.explicit) && !banned.has(t.uri) &&
+    t.duration_ms>90000 && t.duration_ms<480000);
+}
+async function pick(k,n,taken){
+  const out=[];
+  for(let tries=0;out.length<n&&tries<n+12;tries++){
+    const c=shuffle(await candidates(k)).filter(t=>!played.has(t.uri)&&!taken.has(t.uri));
+    for(const t of c.slice(0,Math.min(3,n-out.length))){
+      taken.add(t.uri); out.push(t.uri);
+      meta[t.uri]={n:t.name,a:t.artists.map(a=>a.name).join(", "),g:G[k][0]};
+    }
+  }
+  return out;
+}
+async function build(n){
+  const taken=new Set(list);
+  const run=async()=>{
+    if(mode!=="mix")return pick(mode,n,taken);
+    const ks=shuffle(Object.keys(G).filter(inMix)); let out=[];
+    for(let i=0;out.length<n&&i<ks.length*3;i++)out=out.concat(await pick(ks[i%ks.length],3,taken));
+    return out.slice(0,n);
+  };
+  let out=await run();
+  if(out.length<5){played.clear();out=out.concat(await run())}
+  return out;
+}
+
+/* Reproducción */
+async function device(){
+  const d=(await api("/me/player/devices")).devices.filter(x=>!x.is_restricted);
+  const x=d.find(x=>x.type==="Tablet")||d.find(x=>x.is_active)||d[0];
+  if(!x)throw new Error("Abre la app de Spotify en la tablet, reproduce algo un segundo y vuelve aquí");
+  return x.id;
+}
+async function play(uris,position){
+  const id=await device();
+  await api("/me/player/play?device_id="+id,{method:"PUT",body:{uris,position_ms:position||0}});
+  list=uris; set("list",list);
+  for(const p of ["shuffle?state=false","repeat?state=off"])
+    await api("/me/player/"+p+"&device_id="+id,{method:"PUT"}).catch(()=>{});
+}
+async function guard(fn){
+  if(busy)return say("Espera un momento, sigo trabajando");
+  busy=true; try{await fn()}catch(e){say(e.message)} busy=false;
+}
+function choose(k){guard(async()=>{
+  const before=mode; mode=k; say("Preparando canciones...");
+  const state=await api("/me/player");
+  const keep=state?.is_playing&&list.includes(state.item?.uri);
+  const next=await build(LIST);
+  if(!next.length){mode=before;throw new Error("No encontré canciones. Revisa los artistas o el filtro familiar")}
+  if(keep){
+    const now=await api("/me/player");
+    await play([now.item.uri,...next],now.progress_ms);
+    say("Listo. El cambio entra al terminar esta canción");
+  }else{await play(next);say("")}
+  set("mode",mode); paint(); lock();
+})}
+async function tick(){
+  if(busy||!get("tok",null))return;
+  try{
+    const s=await api("/me/player"); if(!s?.item)return;
+    const u=s.item.uri, changed=u!==current; current=u;
+    $("track").textContent=s.item.name;
+    const g=meta[u]?.g;
+    $("artist").textContent=s.item.artists.map(a=>a.name).join(", ")+(g?" · "+g:"");
+    const i=list.indexOf(u);
+    const nx=i>=0&&meta[list[i+1]];
+    $("next").textContent=nx?"Sigue: "+nx.n+" - "+nx.a:"";
+    if(i<0)return;
+    if(changed){played.add(u);set("played",[...played].slice(-3000))}
+    if(mode&&s.is_playing&&list.length-i-1<=LOW) await guard(async()=>{
+      const rest=list.slice(i+1), more=await build(LIST-rest.length-1);
+      const now=await api("/me/player");
+      const j=list.indexOf(now.item.uri); if(j<0)return;
+      await play([now.item.uri,...list.slice(j+1),...more],now.progress_ms);
+    });
+  }catch(e){say(e.message)}
+}
+
+/* Interfaz */
+function paint(){
+  $("mix").className=mode==="mix"?"on":"";
+  [...$("genres").children].forEach(b=>b.className=b.dataset.k===mode?"on":"");
+}
+function editor(){
+  const k=$("sel").value;
+  $("list").value=sources(k).join("\n"); $("inmix").checked=inMix(k);
+}
+async function lock(){try{await navigator.wakeLock.request("screen")}catch(e){}}
+for(const k in G){
+  const b=document.createElement("button");
+  b.textContent=G[k][0]; b.dataset.k=k; b.onclick=()=>choose(k); $("genres").appendChild(b);
+  $("sel").add(new Option(G[k][0],k));
+}
+$("mix").onclick=()=>choose("mix");
+$("login").onclick=login;
+$("skip").onclick=()=>guard(async()=>{await api("/me/player/next",{method:"POST"});setTimeout(tick,800)});
+$("pause").onclick=()=>guard(async()=>{
+  const s=await api("/me/player");
+  if(s?.is_playing)await api("/me/player/pause",{method:"PUT"});
+  else await api("/me/player/play?device_id="+await device(),{method:"PUT"});
+});
+$("ban").onclick=()=>guard(async()=>{
+  if(!current)return;
+  banned.add(current); set("banned",[...banned]);
+  list=list.filter(u=>u!==current);
+  await api("/me/player/next",{method:"POST"});
+});
+$("clean").checked=get("clean",true);
+$("clean").onchange=()=>{set("clean",$("clean").checked);if(mode)choose(mode)};
+$("sel").onchange=editor;
+$("save").onclick=()=>{const k=$("sel").value;set("src_"+k,$("list").value.split("\n").map(s=>s.trim()).filter(Boolean));set("mix_"+k,$("inmix").checked);say("Guardado")};
+$("reset").onclick=()=>{const k=$("sel").value;set("src_"+k,G[k][2]);set("mix_"+k,!NOMIX.includes(k));editor();say("Restaurado")};
+$("logout").onclick=()=>{set("tok",null);location.reload()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(mode)lock();tick()}});
+
+(async()=>{
+  $("redir").textContent=redirect; $("cid").value=get("cid","");
+  const q=new URLSearchParams(location.search), code=q.get("code");
+  if(q.get("error"))say("Spotify no autorizó: "+q.get("error"));
+  if(code){
+    try{await token({grant_type:"authorization_code",code,redirect_uri:redirect,code_verifier:get("ver","")})}catch(e){say(e.message)}
+  }
+  if(code||q.get("error"))history.replaceState(null,"",redirect);
+  const ok=!!get("tok",null);
+  $("setup").hidden=ok; $("app").hidden=!ok;
+  list=get("list",[]); editor(); paint(); tick(); setInterval(tick,5000);
+})();
+</script>
+</body>
+</html>
