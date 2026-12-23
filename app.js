@@ -1,0 +1,316 @@
+"use strict";
+const $=id=>document.getElementById(id), KEYS=Object.keys(G);
+const get=(k,d)=>{try{const v=localStorage.getItem("dj_"+k);return v===null?d:JSON.parse(v)}catch(e){return d}};
+const set=(k,v)=>{try{localStorage.setItem("dj_"+k,JSON.stringify(v))}catch(e){}};
+const redirect=location.origin+location.pathname, wait=ms=>new Promise(r=>setTimeout(r,ms));
+const say=t=>$("msg").textContent=t||"";
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+const base=s=>s.replace(/^(.+?)\s*[(\[].*$/,"$1").replace(/ - .*$/,"");
+const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const NEED="playlist-modify-private", STALE=14*864e5, LIST=60, LOW=8;
+
+let mode=get("mode",null), list=get("list",[]), pos=get("pos",-1), reqs=get("reqs",[]), energy=get("energy",3), when=get("when","end");
+let played=new Set(get("played",[])), banned=new Set(get("banned",[]));
+let info=get("info",{}), pools={}, pending=null, now=null, moving=false, seq=0, endT=null, pollT=null, coolUntil=0, prepping=false, slow=false;
+
+/* ---------- Sesión (PKCE, sin client secret) ---------- */
+async function login(){
+  const id=$("cid").value.trim(); if(!id)return say("Falta el Client ID"); set("cid",id);
+  const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const ver=[...crypto.getRandomValues(new Uint8Array(64))].map(x=>abc[x%62]).join(""); set("ver",ver);
+  const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ver));
+  const ch=btoa(String.fromCharCode(...new Uint8Array(h))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  location.href="https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:id,response_type:"code",redirect_uri:redirect,code_challenge_method:"S256",code_challenge:ch,scope:"user-read-playback-state user-modify-playback-state "+NEED});
+}
+async function token(body){
+  const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:get("cid",""),...body})});
+  const j=await r.json();
+  if(!r.ok){if(j.error==="invalid_grant")set("tok",null);throw new Error("Sesión de Spotify vencida: recarga la página y conecta de nuevo")}
+  const o=get("tok",null)||{};
+  set("tok",{a:j.access_token,r:j.refresh_token||o.r,s:j.scope||o.s||"",exp:Date.now()+(j.expires_in-60)*1e3});
+}
+let refreshing=null;
+const refresh=()=>refreshing||(refreshing=token({grant_type:"refresh_token",refresh_token:get("tok").r}).finally(()=>refreshing=null));
+async function api(path,opt={},retry=2){
+  if(path.startsWith("/search")&&Date.now()<coolUntil)throw new Error("Spotify pidió pausar las búsquedas "+Math.ceil((coolUntil-Date.now())/6e4)+" min. Lo ya preparado sigue funcionando");
+  let t=get("tok",null); if(!t)throw new Error("Conecta Spotify de nuevo (recarga la página)");
+  if(Date.now()>t.exp){await refresh();t=get("tok")}
+  const r=await fetch("https://api.spotify.com/v1"+path,{method:opt.method||"GET",headers:{Authorization:"Bearer "+t.a,"Content-Type":"application/json"},body:opt.body?JSON.stringify(opt.body):undefined});
+  if(r.status===401&&retry){await refresh();return api(path,opt,retry-1)}
+  if(r.status===429){
+    const s=+r.headers.get("Retry-After")||5;
+    if(s<=15&&retry){await wait(s*1e3);return api(path,opt,retry-1)}
+    if(path.startsWith("/search")){coolUntil=Date.now()+s*1e3;return api(path,opt,0)}
+    throw new Error("Spotify está saturado. Intenta de nuevo en "+s+" s");
+  }
+  const txt=await r.text(); let j=null; try{j=JSON.parse(txt)}catch(e){}
+  if(!r.ok){
+    if(r.status===404)throw new Error("Abre Spotify en la tablet, reproduce algo un segundo y vuelve aquí");
+    throw new Error("Spotify "+r.status+": "+(j?.error?.message||txt||"sin detalle"));
+  }
+  return j;
+}
+
+/* ---------- Catálogo: éxitos primero ---------- */
+const BAD=/karaoke|tribute|tributo|made famous|en el estilo|originally performed|ringtone|8d audio|sped up|slowed|nightcore/i;
+const LIVE=/\b(live|en vivo|en directo|remix|acoustic|acústic)/i;
+const hitsOf=k=>k==="res"?get("hit2_res",RESCATE):get("hit2_"+k,G[k].h), artsOf=k=>k==="res"?[]:get("art2_"+k,G[k].a);
+const inMix=k=>get("mix_"+k,!NOMIX.includes(k));
+const parse=t=>t.split("\n").map(l=>l.split("|").map(s=>s.trim())).filter(p=>p[0]&&p[1]).map(p=>({n:p[0],a:p[1],e:Math.min(5,Math.max(1,+p[2]||3))}));
+const slim=(t,g,e,tier)=>({u:t.uri,n:t.name,a:t.artists.map(a=>a.name).join(", "),i:(t.album.images||[]).at(-2)?.url||(t.album.images||[])[0]?.url||"",d:t.duration_ms,x:!!t.explicit,g,e,tier});
+const okTrack=t=>t&&t.uri&&t.is_playable!==false&&!BAD.test(t.name+" "+t.album.name+" "+t.artists.map(a=>a.name).join(" "));
+const byArtist=(t,a)=>t.artists.some(x=>{const p=norm(x.name),q=norm(a);return p.includes(q)||(p.length>4&&q.includes(p))});
+const sameSong=(t,n)=>{const p=norm(base(t.name)),q=norm(base(n));return p===q||(q.length>4&&p.startsWith(q))||(p.length>4&&q.startsWith(p))};
+const memo=new Map();
+const search=async q=>{if(!memo.has(q)){const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10}));memo.set(q,j.tracks.items.filter(okTrack))}return memo.get(q)};
+async function each(arr,fn){let i=0;await Promise.all([0,1,2].map(async()=>{while(i<arr.length){await fn(arr[i++]);await wait(slow?2500:250)}}))}
+async function findHit(h,g){
+  const it=(await search(`track:"${base(h.n).replace(/"/g,"")}" artist:"${h.a.replace(/"/g,"")}"`)).filter(t=>byArtist(t,h.a)&&sameSong(t,h.n));
+  const t=it.find(t=>!LIVE.test(t.name))||it[0]; return t?slim(t,g,h.e,1):null;
+}
+const loading={};
+function pool(k){
+  if(pools[k])return Promise.resolve(pools[k]);
+  const c=get("pool_"+k,null); if(c&&Date.now()-c.t<STALE)return Promise.resolve(pools[k]=c.l);
+  return loading[k]||(loading[k]=makePool(k).finally(()=>delete loading[k]));
+}
+async function makePool(k){
+  const g=k==="res"?"Rescate":G[k].n, ge=k==="res"?5:G[k].e, hits=parse(hitsOf(k)), out=[], seen=new Set(), raw=[], got=new Set();
+  const add=t=>{const key=norm(base(t.n))+"|"+norm(t.a.split(",")[0]);if(!seen.has(key)){seen.add(key);out.push(t)}};
+  await each(artsOf(k),async s=>{
+    const free=s.startsWith("?"), y=G[k].y?" year:"+G[k].y:"";
+    const it=await search(free?s.slice(1)+y:`artist:"${s}"${y}`);
+    it.filter(t=>free||byArtist(t,s)).forEach((t,i)=>raw.push([t,i]));
+  });
+  const miss=[];
+  hits.forEach((h,i)=>{const m=raw.find(([t])=>byArtist(t,h.a)&&sameSong(t,h.n)&&!LIVE.test(t.name));m?add(slim(m[0],g,h.e,1)):miss.push(h)});
+  const lost=[];
+  await each(miss,async h=>{const t=await findHit(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")});
+  raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<5&&!LIVE.test(t.name)?2:3)));
+  pools[k]=out; set("pool_"+k,{t:Date.now(),l:out,lost}); return out;
+}
+const usable=(l,skip)=>l.filter(t=>!banned.has(t.u)&&!skip.has(t.u)&&!($("clean").checked&&t.x)&&!($("only").checked&&t.tier>2));
+const heat=e=>Math.pow(2,(e-3)*(energy-3)*1.1);
+const draw=(l,w)=>l.map(x=>[Math.pow(Math.random(),1/w(x)),x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+const weight=t=>[0,4,1.5,.5][t.tier]*heat(t.e);
+function spread(l){ // evita el mismo artista dos veces seguidas
+  const o=[],r=[...l];while(r.length){const last=o.length?norm(o.at(-1).a.split(",")[0]):"";let i=r.findIndex(t=>norm(t.a.split(",")[0])!==last);o.push(r.splice(i<0?0:i,1)[0])}return o;
+}
+async function build(m,n,skip){
+  const take=(l,c,sk)=>{let u=usable(l,new Set([...sk,...played]));if(u.length<Math.min(c,3)){l.forEach(t=>played.delete(t.u));u=usable(l,sk)}return draw(u,weight).slice(0,c)};
+  let out=[];
+  if(m!=="mix")out=spread(take(await pool(m),n,skip));
+  else{
+    const ks=KEYS.filter(inMix); if(!ks.length)throw new Error("No hay géneros incluidos en el Mix");
+    const cached=k=>pools[k]||get("pool_"+k,null);
+    for(const k of draw(ks,()=>1)){if(ks.filter(cached).length>=Math.min(4,ks.length))break;await pool(k)}
+    const ready=ks.filter(cached); for(const k of ready)await pool(k);
+    const sk=new Set(skip); let prev=null, idle=0;
+    while(out.length<n&&idle<ready.length*2){
+      let cyc=draw(ready,k=>heat(G[k].e)); if(cyc.length>1&&cyc[0]===prev)cyc.push(cyc.shift());
+      for(const k of energy===3?cyc:cyc.slice(0,Math.ceil(cyc.length*.6))){
+        const b=spread(take(pools[k],3,sk)); if(!b.length)idle++;
+        b.forEach(t=>sk.add(t.u)); out.push(...b); prev=k; if(out.length>=n)break;
+      }
+      idle++;
+    }
+  }
+  out.forEach(t=>info[t.u]=t); return out.slice(0,n);
+}
+async function prepare(quiet){
+  if(!quiet)slow=false; if(prepping)return; prepping=true; slow=!!quiet;
+  try{for(const k of [...KEYS,"res"]){if(!quiet)say("Preparando "+(G[k]?.n||"Rescate")+"...");await pool(k)}if(!quiet)say("Música lista")}
+  catch(e){if(!quiet)say(e.message)}
+  prepping=false; slow=false; report();
+}
+function report(){
+  const r=$("report"); r.replaceChildren();
+  for(const k of [...KEYS,"res"]){
+    const c=get("pool_"+k,null), p=document.createElement("div");
+    if(c){const a=c.l.filter(t=>t.tier===1).length,b=usable(c.l,new Set());
+      p.textContent=`${G[k]?.n||"Rescate"}: ${a} éxitos, ${b.length} canciones disponibles, ${(b.reduce((s,t)=>s+t.d,0)/36e5).toFixed(1)} h`+(c.lost?.length?". No encontradas: "+c.lost.join(", "):"");}
+    else p.textContent=`${G[k]?.n||"Rescate"}: sin preparar`;
+    r.append(p);
+  }
+}
+
+/* ---------- Reproducción ---------- */
+async function device(){
+  const d=(await api("/me/player/devices")).devices.filter(x=>!x.is_restricted);
+  const x=d.find(x=>x.is_active)||d.find(x=>x.type==="Tablet")||d[0];
+  if(!x)throw new Error("Abre Spotify en la tablet, reproduce algo un segundo y vuelve aquí"); return x;
+}
+async function faded(act,playing){ // baja volumen, actúa, sube; siempre devuelve el volumen original
+  const d=await device(), saved=get("vol0",null), v=saved??d.volume_percent;
+  const can=$("smooth").checked&&playing&&d.supports_volume&&v>0, vol=p=>api(`/me/player/volume?volume_percent=${Math.round(v*p)}&device_id=${d.id}`,{method:"PUT"});
+  if(!can){await act(d.id);return}
+  set("vol0",v);
+  try{for(const p of [.7,.4,.15]){await vol(p);await wait(220)}await act(d.id);await wait(350);for(const p of [.4,.7]){await vol(p);await wait(220)}}
+  finally{try{await vol(1);set("vol0",null)}catch(e){}}
+}
+async function start(uris,name){
+  if(moving)return; moving=true; clearTimeout(endT);
+  try{
+    await faded(async id=>{
+      await api("/me/player/play?device_id="+id,{method:"PUT",body:{uris}});
+      list=uris; pos=0; pending=null; if(name)mode=name; persist();
+      for(const p of ["shuffle?state=false","repeat?state=off"])api("/me/player/"+p+"&device_id="+id,{method:"PUT"}).catch(()=>{});
+    },now?.playing);
+    say(""); lock();
+  }finally{moving=false}
+  paint(); poll(900);
+}
+function persist(){
+  const keep=new Set([...list,...reqs,...(pending?.uris||[])]), o={}; for(const u of keep)if(info[u])o[u]=info[u]; info=o;
+  set("info",info);set("list",list);set("pos",pos);set("reqs",reqs);set("mode",mode);
+}
+const run=fn=>async(...a)=>{try{await fn(...a)}catch(e){say(e.message)}};
+const rest=()=>list.slice(pos+1);
+const inSet=()=>now&&(list.includes(now.u)||now.req);
+/* Arma lista nueva para un modo y la pone ya, o la deja lista para el final de la canción */
+const change=run(async(m,label,force)=>{
+  const my=++seq; slow=false; say("Buscando éxitos...");
+  const l=await build(m,LIST,new Set(now?[now.u]:[])); if(my!==seq)return;
+  if(!l.length)throw new Error("No hay canciones disponibles con estos filtros");
+  const uris=l.map(t=>t.u);
+  if(force||when==="now"||!now?.playing||!inSet())await start(uris,m);
+  else{pending={uris,mode:m,label};say("");paint();schedule()}
+  prepare(true);
+});
+function schedule(){
+  clearTimeout(endT); if(!now?.playing||moving||reqs.length||!inSet())return;
+  if(!pending&&!(mode&&rest().length<=LOW))return;
+  const lead=$("smooth").checked?3200:1100, left=now.d-(now.p+Date.now()-now.at)-lead;
+  if(left<0)return; endT=setTimeout(run(atEnd),left);
+}
+async function atEnd(){
+  const s=await api("/me/player"); if(!s?.is_playing||s.item?.uri!==now?.u||s.item.duration_ms-s.progress_ms>9000)return poll(500);
+  if(pending)return start(pending.uris,pending.mode);
+  const r=rest(), more=await build(mode,LIST-r.length,new Set([now.u,...r]));
+  await start([...r,...more.map(t=>t.u)],mode);
+}
+function poll(ms){clearTimeout(pollT);pollT=setTimeout(tick,ms)}
+async function tick(){
+  let again=10000;
+  try{
+    if(moving||!get("tok",null))return;
+    const s=await api("/me/player"); if(moving)return;
+    if(!s?.item||!s.item.artists){now=null;paint();return}
+    const t=s.item, old=now?.u, changed=old!==t.uri;
+    if(!info[t.uri])info[t.uri]=slim(t,"",3,3);
+    const ri=reqs.indexOf(t.uri), i=list.indexOf(t.uri);
+    now={u:t.uri,n:t.name,a:t.artists.map(a=>a.name).join(", "),i:t.album.images?.[0]?.url||"",d:t.duration_ms,p:s.progress_ms,at:Date.now(),playing:s.is_playing,req:ri>=0||(!changed&&now?.req),url:t.external_urls?.spotify};
+    if(ri>=0)reqs.splice(0,ri+1);
+    if(i>=0&&!now.req)pos=i;
+    if(changed){played.add(t.uri);set("played",[...played].slice(-1500));persist()}
+    if(changed&&old&&pending&&!now.req&&i>=0&&s.is_playing){paint();return void run(start)(pending.uris,pending.mode)}
+    if(s.is_playing)again=Math.min(again,Math.max(1200,t.duration_ms-s.progress_ms+1200));
+    paint(); schedule();
+  }catch(e){say(e.message);again=15000}
+  finally{poll(again)}
+}
+
+/* ---------- Pantalla ---------- */
+function paint(){
+  $("track").textContent=now?now.n:"Elige un género"; 
+  $("artist").textContent=now?now.a+(info[now.u]?.g?" · "+info[now.u].g:"")+(now.req?" · Pedido":""):"";
+  const c=$("cover"); if(now?.i){if(c.src!==now.i)c.src=now.i;c.style.visibility="visible"}else c.style.visibility="hidden";
+  $("open").hidden=!now?.url; if(now?.url)$("open").href=now.url;
+  document.querySelectorAll("[data-k]").forEach(b=>b.className=pending?.mode===b.dataset.k&&pending.mode!==mode?"wait":b.dataset.k===mode?"on":"");
+  $("atEnd").className=when==="end"?"on":""; $("atNow").className=when==="now"?"on":"";
+  $("pend").hidden=!pending; if(pending)$("pendT").textContent="Al terminar esta canción: "+pending.label;
+  $("led").replaceChildren(...[1,2,3,4,5].map(n=>{const i=document.createElement("i");i.style.height=n*20+"%";if(n<=energy)i.className="on";return i}));
+  $("led").setAttribute("aria-label","Energía "+energy+" de 5");
+  const nx=[...reqs.map(u=>[u,1]),...(pending?pending.uris:rest()).map(u=>[u,0])].slice(0,5);
+  $("next").replaceChildren(...nx.map(([u,r])=>{const l=document.createElement("li"),t=info[u];l.textContent=(t?t.n+" - "+t.a:"Canción")+(r?" (pedido)":"");return l}));
+}
+setInterval(()=>{if(!now)return;const p=Math.min(now.d,now.p+(now.playing?Date.now()-now.at:0));$("prog").style.width=p/now.d*100+"%";$("el").textContent=mmss(p);$("left").textContent="Faltan "+mmss(now.d-p)},500);
+async function lock(){try{await navigator.wakeLock.request("screen")}catch(e){}}
+
+$("mix").dataset.k="mix"; $("mix").onclick=()=>change("mix","Mix de fiesta");
+$("setG").add(new Option("Mix de fiesta","mix"));
+for(const k of KEYS){
+  const b=document.createElement("button");b.textContent=G[k].n;b.dataset.k=k;b.onclick=()=>change(k,G[k].n);$("genres").append(b);
+  $("sel").add(new Option(G[k].n,k));$("setG").add(new Option(G[k].n,k));
+}
+$("sel").add(new Option("Rescate","res"));
+$("atEnd").onclick=()=>{when="end";set("when",when);paint()};
+$("atNow").onclick=()=>{when="now";set("when",when);paint()};
+$("goNow").onclick=run(async()=>{if(pending)await start(pending.uris,pending.mode)});
+const bump=d=>()=>{const e=Math.min(5,Math.max(1,energy+d));if(e===energy)return;energy=e;set("energy",e);paint();if(mode)change(pending?.mode||mode,"energía "+e+" de 5")};
+$("less").onclick=bump(-1);$("more").onclick=bump(1);
+$("skip").onclick=run(async()=>{
+  if(moving)return;
+  if(pending&&!reqs.length)return start(pending.uris,pending.mode);
+  moving=true;clearTimeout(endT);
+  try{await faded(id=>api("/me/player/next?device_id="+id,{method:"POST"}),now?.playing)}finally{moving=false}
+  poll(700);
+});
+$("pause").onclick=run(async()=>{
+  const s=await api("/me/player");
+  if(s?.is_playing)await api("/me/player/pause",{method:"PUT"});
+  else await api("/me/player/play?device_id="+(await device()).id,{method:"PUT"});
+  poll(500);
+});
+$("ban").onclick=()=>{if(!now)return;banned.add(now.u);set("banned",[...banned]);$("skip").onclick()};
+$("rescue").onclick=run(async()=>{
+  ++seq; let t;
+  const c=pools.res||get("pool_res",null)?.l;
+  if(c){let u=usable(c,played);if(!u.length)u=usable(c,new Set(now?[now.u]:[]));t=draw(u,()=>1)[0]}
+  else for(const h of draw(parse(hitsOf("res")),()=>1).slice(0,5)){t=await findHit(h,"Rescate");if(t&&!banned.has(t.u)&&!($("clean").checked&&t.x))break;t=null}
+  if(!t)throw new Error("No encontré un éxito de rescate disponible");
+  info[t.u]=t; const r=(pending?pending.uris:rest()).filter(u=>u!==t.u), m=pending?.mode||mode;
+  await start([t.u,...r],m);
+});
+$("rq").onsubmit=e=>{e.preventDefault();run(async()=>{
+  const q=$("q").value.trim();if(!q)return; $("q").blur();
+  const l=(await search(q)).slice(0,6), box=$("res");
+  if(!l.length){box.textContent="Sin resultados";return}
+  box.replaceChildren(...l.map(t=>{
+    const x=slim(t,"",3,2),d=document.createElement("div"),i=document.createElement("img"),m=document.createElement("div"),b=document.createElement("button"),a=document.createElement("div");
+    d.className="hit";i.src=x.i;i.alt="";m.textContent=x.n+(x.x?" (explícita)":"");a.className="muted";a.textContent=x.a;m.append(a);b.textContent="Poner siguiente";
+    b.onclick=run(async()=>{b.disabled=true;try{await api("/me/player/queue?uri="+encodeURIComponent(x.u),{method:"POST"})}catch(e){b.disabled=false;throw e}
+      x.g="";info[x.u]=x;reqs.push(x.u);persist();clearTimeout(endT);b.textContent="Agregada";paint()});
+    d.append(i,m,b);return d}));
+})()};
+$("mkset").onclick=run(async()=>{
+  const out=$("setOut"); out.replaceChildren();
+  if(!(get("tok",{}).s||"").includes(NEED)){
+    const b=document.createElement("button");b.textContent="Dar permiso para guardar playlists";b.onclick=run(login);out.append(b);return}
+  const m=$("setG").value,h=+$("setH").value; say("Armando el set...");
+  if(m==="mix")for(const k of KEYS.filter(inMix))await pool(k);
+  const keep=new Set(played), l=await build(m,h*17+10,new Set()); played=keep;
+  let ms=0; const pick=l.filter(t=>{if(ms>=h*36e5)return false;ms+=t.d;return true});
+  if(!pick.length)throw new Error("No hay canciones para el set");
+  if(m!=="mix")pick.sort((a,b)=>a.e-b.e);
+  const name="DJ Fiesta - "+(m==="mix"?"Mix":G[m].n)+" "+h+"h";
+  const p=await api("/me/playlists",{method:"POST",body:{name,description:"Creado con DJ de Fiesta",public:false}});
+  for(let i=0;i<pick.length;i+=100)await api("/playlists/"+p.id+"/items",{method:"POST",body:{uris:pick.slice(i,i+100).map(t=>t.u)}});
+  say(""); const a=document.createElement("a");a.className="btn";a.target="_blank";a.rel="noopener";a.href=p.external_urls?.spotify||"https://open.spotify.com/playlist/"+p.id;a.textContent="Abrir en Spotify y tocar Mix";
+  out.append(name+": "+pick.length+" canciones, "+(ms/36e5).toFixed(1)+" h. ",a);
+});
+$("prep").onclick=()=>prepare(false);
+for(const [id,d] of [["clean",true],["only",true],["smooth",true]]){$(id).checked=get(id,d);$(id).onchange=()=>{set(id,$(id).checked);if(id!=="smooth"){report();if(mode)change(pending?.mode||mode,"lista con el nuevo filtro")}}}
+function editor(){const k=$("sel").value,r=k==="res";$("eh").value=hitsOf(k);$("ea").value=artsOf(k).join("\n");$("eaL").hidden=$("imL").hidden=r;if(!r)$("inmix").checked=inMix(k)}
+const forget=k=>{delete pools[k];set("pool_"+k,null);report()};
+$("sel").onchange=editor;
+$("save").onclick=()=>{const k=$("sel").value;set("hit2_"+k,$("eh").value);if(k!=="res"){set("art2_"+k,$("ea").value.split("\n").map(s=>s.trim()).filter(Boolean));set("mix_"+k,$("inmix").checked)}forget(k);say("Guardado")};
+$("reset").onclick=()=>{const k=$("sel").value;set("hit2_"+k,k==="res"?RESCATE:G[k].h);if(k!=="res"){set("art2_"+k,G[k].a);set("mix_"+k,!NOMIX.includes(k))}forget(k);editor();say("Restaurado")};
+$("logout").onclick=()=>{set("tok",null);location.reload()};
+$("login").onclick=run(login);
+$("full").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{})};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&get("tok",null)){if(mode)lock();poll(100)}});
+
+(async()=>{
+  $("redir").textContent=redirect;$("cid").value=get("cid","");
+  const q=new URLSearchParams(location.search),code=q.get("code");
+  if(q.get("error"))say("Spotify no autorizó: "+q.get("error"));
+  if(code)await run(()=>token({grant_type:"authorization_code",code,redirect_uri:redirect,code_verifier:get("ver","")}))();
+  if(code||q.get("error"))history.replaceState(null,"",redirect);
+  const ok=!!get("tok",null);$("setup").hidden=ok;$("app").hidden=!ok;
+  editor();report();paint();
+  if(ok){
+    const v=get("vol0",null);if(v)run(async()=>{await api("/me/player/volume?volume_percent="+v,{method:"PUT"});set("vol0",null)})();
+    tick();
+  }
+})();
