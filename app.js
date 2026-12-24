@@ -231,7 +231,7 @@ async function faded(act,playing){ // baja volumen, actúa, sube; siempre devuel
   finally{try{await vol(1);set("vol0",null)}catch(e){}}
 }
 async function start(uris,name){
-  if(moving)return; moving=true; clearTimeout(endT);
+  if(moving)return; radioStop(); moving=true; clearTimeout(endT);
   try{
     await faded(async id=>{
       await api("/me/player/play?device_id="+id,{method:"PUT",body:{uris}});
@@ -277,6 +277,7 @@ async function tick(){
   try{
     if(moving||!get("tok",null))return;
     const s=await api("/me/player"); if(moving)return;
+    if(s?.is_playing&&rnow&&Date.now()-rnow.at>5000)radioStop();
     if(!s?.item||!s.item.artists){now=null;paint();return}
     const t=s.item, old=now?.u, changed=old!==t.uri;
     if(!info[t.uri])info[t.uri]=slim(t,"",3,3);
@@ -325,13 +326,14 @@ $("goNow").onclick=run(async()=>{if(pending)await start(pending.uris,pending.mod
 const bump=d=>()=>{const e=Math.min(5,Math.max(1,energy+d));if(e===energy)return;energy=e;set("energy",e);paint();if(mode)change(pending?.mode||mode,"energía "+e+" de 5")};
 $("less").onclick=bump(-1);$("more").onclick=bump(1);
 $("skip").onclick=run(async()=>{
-  if(moving)return;
+  if(moving)return; radioStop();
   if(pending&&!reqs.length)return start(pending.uris,pending.mode);
   moving=true;clearTimeout(endT);
   try{await faded(id=>api("/me/player/next?device_id="+id,{method:"POST"}),now?.playing)}finally{moving=false}
   poll(700);
 });
 $("pause").onclick=run(async()=>{
+  radioStop();
   const s=await api("/me/player");
   if(s?.is_playing)await api("/me/player/pause",{method:"PUT"});
   else await api("/me/player/play?device_id="+(await device()).id,{method:"PUT"});

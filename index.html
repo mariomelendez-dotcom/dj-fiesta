@@ -86,6 +86,13 @@ code{color:var(--a);word-break:break-all}a{color:var(--a)}
   </section>
  </div>
 </div>
+<section><details id="dradio"><summary>Radios de El Salvador</summary>
+  <p><strong id="rnow">Radio apagada</strong> <span id="rstate" class="muted" role="status"></span></p>
+  <div class="row"><button id="rprev">Anterior</button><button id="rstop">Apagar radio</button><button id="rnext">Siguiente</button></div>
+  <div class="row"><input id="rf" type="search" style="flex:2 1 180px;width:auto" placeholder="Buscar radio" aria-label="Buscar radio"><button id="rload">Actualizar lista</button></div>
+  <p id="rc" class="muted"></p>
+  <div id="rl" class="row" style="max-height:50vh;overflow:auto"></div>
+</details></section>
 <section><details id="dlist"><summary>Ver listas</summary>
   <div class="row"><select id="lg" style="flex:1 1 180px;width:auto" aria-label="Género"></select><input id="lf" type="search" style="flex:2 1 180px;width:auto" placeholder="Filtrar por canción o artista" aria-label="Filtrar"></div>
   <p id="lc" class="muted"></p>
@@ -110,7 +117,8 @@ code{color:var(--a);word-break:break-all}a{color:var(--a)}
   <div class="row"><button id="save">Guardar</button><button id="reset">Restaurar original</button><button id="logout">Cerrar sesión</button></div>
 </details></section>
 </div>
-<script src="datos.js?v=10"></script>
-<script src="mas.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="datos.js?v=11"></script>
+<script src="mas.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script src="radio.js?v=11"></script>
 </body></html>
