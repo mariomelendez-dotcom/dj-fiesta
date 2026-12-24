@@ -1,5 +1,5 @@
 "use strict";
-const $=id=>document.getElementById(id), KEYS=Object.keys(G);
+const $=id=>document.getElementById(id), KEYS=Object.keys(G).sort((a,b)=>(b==="hora")-(a==="hora"));
 const get=(k,d)=>{try{const v=localStorage.getItem("dj_"+k);return v===null?d:JSON.parse(v)}catch(e){return d}};
 const set=(k,v)=>{const put=()=>localStorage.setItem("dj_"+k,JSON.stringify(v));
   try{put()}catch(e){if(k!=="memo")try{localStorage.removeItem("dj_memo");put()}catch(e2){}}}; // si se llena, primero se sueltan las búsquedas

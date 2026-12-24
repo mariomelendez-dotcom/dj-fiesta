@@ -189,3 +189,58 @@ grow("mer",["Juan Luis Guerra","Wilfrido Vargas","Sergio Vargas","Los Hermanos R
 grow("old",["Daddy Yankee","Don Omar","Wisin & Yandel","Tego Calderón","Héctor \"El Father\"","Ivy Queen","Zion & Lennox","Plan B","Nicky Jam","Alexis & Fido","Tito El Bambino","Angel & Khriz","Rakim & Ken-Y","Arcángel"]);
 grow("new",["Bad Bunny","Karol G","J Balvin","Maluma","Feid","Rauw Alejandro","Ozuna","Myke Towers","Anuel AA","Sech","Manuel Turizo","Ryan Castro","Young Miko","Quevedo"]);
 grow("per",["Daddy Yankee","Plan B","Jowell & Randy","Ñengo Flow","De La Ghetto","Alexis & Fido","Wisin & Yandel","Bad Bunny"]);
+
+/* Hora loca, Punta y Bossa covers */
+const P=t=>t.trim().split("\n").map(l=>{const [a,i,s]=l.split("=");return L(a,+i,s)}).join("\n");
+G.hora={n:"Hora loca",e:5,h:P(`
+Caballo Dorado=5=Payaso de Rodeo;No Rompas Más
+Banda Blanca=5=Sopa de Caracol
+Los Del Rio=5=Macarena
+Gente de Zona=5=La Gozadera
+Proyecto Uno=5=El Tiburón
+Azul Azul=5=La Bomba
+King Africa=5=Salta
+Chayanne=5=Baila Baila;Torero;Salomé
+Ricky Martin=5=La Copa de la Vida;Livin' la Vida Loca;María;Pégate
+Shakira=4=Waka Waka;Hips Don't Lie
+Las Ketchup=5=The Ketchup Song
+Sandy & Papo=5=Mueve Mueve
+Fito Olivares=4=Juana la Cubana
+Mi Banda El Mexicano=5=No Bailes de Caballito;Feliz Feliz
+Los Tucanes de Tijuana=5=La Chona
+Grupo Climax=5=Za Za Za
+El Símbolo=5=Levantando las Manos
+Chocolate=5=Mayonesa
+Wilfrido Vargas=5=El Baile del Perrito
+La Sonora Dinamita=5=A Mover la Colita
+Elvis Crespo=5=Suavemente;Píntame
+Gloria Estefan=5=Conga;Oye
+Celia Cruz=4=La Negra Tiene Tumbao
+Carlos Vives=4=Pa' Mayte
+Ráfaga=4=Mentirosa
+El General=4=Muévelo;Rica y Apretadita
+Fulanito=4=Guallando
+Ilegales=4=La Morena;Fiesta Caliente
+La Bouche=4=Be My Lover
+Los Fabulosos Cadillacs=4=Matador
+Hombres G=4=Devuélveme a Mi Chica
+Magneto=4=Vuela Vuela
+Village People=5=Y.M.C.A.
+Lou Bega=5=Mambo No. 5
+Bellini=5=Samba de Janeiro
+Reel 2 Real=5=I Like to Move It
+Black Eyed Peas=4=I Gotta Feeling
+PSY=5=Gangnam Style
+LMFAO=5=Party Rock Anthem
+Mark Ronson=4=Uptown Funk
+Pitbull=4=Give Me Everything
+Daddy Yankee=4=Limbo;Gasolina
+Don Omar=5=Danza Kuduro
+Michel Teló=4=Ai Se Eu Te Pego`),
+ a:["Caballo Dorado","King Africa","Proyecto Uno","Sandy & Papo","Mi Banda El Mexicano","El Símbolo","Ilegales","El General"]};
+G.pun={n:"Punta",e:5,h:P(`Banda Blanca=5=Sopa de Caracol`),a:["Banda Blanca","Kazzabe","Silver Star","Andy Palacio","?punta catracha"],pages:2,top:20};
+G.bos={n:"Bossa en inglés",e:1,h:P(`
+Nouvelle Vague=2=Just Can't Get Enough;In a Manner of Speaking;Love Will Tear Us Apart
+Karen Souza=2=Creep;Do You Really Want to Hurt Me`),
+ a:["Karen Souza","Nouvelle Vague","Olivia Ong","?bossa nova covers","?bossa n stones","?bossa n marley"],pages:2,top:20};
+NOMIX.push("bos");
