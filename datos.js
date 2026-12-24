@@ -314,5 +314,25 @@ September|Earth, Wind & Fire|5
 Y.M.C.A.|Village People|5
 La Plaga|Los Teen Tops|5
 Mambo No. 5|Lou Bega|5
-Payaso de Rodeo|Caballo Dorado|5`;
+Payaso de Rodeo|Caballo Dorado|5
+La Boa|La Sonora Santanera|5
+A Mover la Colita|La Sonora Dinamita|5
+La Cumbia Sampuesana|Aniceto Molina|5
+17 Años|Los Ángeles Azules|5
+La Carcacha|Selena|5
+Sergio el Bailador|Bronco|5
+Estas Bien Buena|Los Hermanos Flores|5
+Pedro Navaja|Rubén Blades|5
+Valió la Pena|Marc Anthony|5
+La Dueña del Swing|Los Hermanos Rosario|5
+Abusadora|Wilfrido Vargas|5
+Dile|Don Omar|5
+Rakata|Wisin & Yandel|5
+Despacito|Luis Fonsi|5
+I Will Survive|Gloria Gaynor|5
+Stayin' Alive|Bee Gees|5
+Billie Jean|Michael Jackson|5
+La Macarena|Los Del Rio|5
+Ice Ice Baby|Vanilla Ice|5
+I Gotta Feeling|Black Eyed Peas|5`;
 const NOMIX=["vil","ins","per"];

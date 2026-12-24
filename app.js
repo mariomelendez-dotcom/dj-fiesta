@@ -55,7 +55,8 @@ async function api(path,opt={},retry=2){
 /* ---------- Catálogo: éxitos primero ---------- */
 const BAD=/karaoke|tribute|tributo|made famous|en el estilo|originally performed|ringtone|8d audio|sped up|slowed|nightcore/i;
 const LIVE=/\b(live|en vivo|en directo|remix|acoustic|acústic)/i;
-const hitsOf=k=>k==="res"?get("hit2_res",RESCATE):get("hit2_"+k,G[k].h), artsOf=k=>k==="res"?[]:get("art2_"+k,G[k].a);
+const hkey=k=>k==="res"?"hit40_res":"hit2_"+k;
+const hitsOf=k=>k==="res"?get("hit40_res",RESCATE):get("hit2_"+k,G[k].h), artsOf=k=>k==="res"?[]:get("art2_"+k,G[k].a);
 const inMix=k=>get("mix_"+k,!NOMIX.includes(k));
 const parse=t=>[...new Map(t.split("\n").map(l=>l.split("|").map(s=>s.trim())).filter(p=>p[0]&&p[1]).map(p=>[norm(p[0])+"|"+norm(p[1]),p])).values()].map(p=>({n:p[0],a:p[1],e:Math.min(5,Math.max(1,+p[2]||3))}));
 const slim=(t,g,e,tier)=>({u:t.uri,n:t.name,a:t.artists.map(a=>a.name).join(", "),i:(t.album.images||[]).at(-2)?.url||(t.album.images||[])[0]?.url||"",d:t.duration_ms,x:!!t.explicit,g,e,tier});
@@ -88,7 +89,8 @@ async function lookup(h,g){ // cada éxito se busca una sola vez y queda guardad
   const id=hid(h); if(!(id in ids)){ids[id]=await findHit(h,g)||0;set("ids",ids)}
   return ids[id]?{...ids[id],g,e:h.e,tier:1}:null;
 }
-const fresh=(k,c)=>!!c&&c.v===VER&&(c.gv||0)===(G[k]?.v||0)&&Date.now()-c.t<STALE;
+const ver=k=>k==="res"?1:G[k]?.v||0;
+const fresh=(k,c)=>!!c&&c.v===VER&&(c.gv||0)===ver(k)&&Date.now()-c.t<STALE;
 function pool(k){
   if(pools[k]&&(!partial.has(k)||Date.now()<coolUntil))return Promise.resolve(pools[k]);
   const c=get("pool_"+k,null); if(fresh(k,c))return Promise.resolve(pools[k]=c.l);
@@ -118,7 +120,7 @@ async function makePool(k){
   raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<(G[k]?.top||5)&&!LIVE.test(t.name)?2:3)));
   if(blocked){if(!out.length)throw blocked;pools[k]=out;partial.add(k);return out} // incompleto: no se guarda
   pools[k]=out; partial.delete(k);
-  set("pool_"+k,{v:VER,gv:G[k]?.v||0,t:Date.now(),l:out,lost,todo}); return out;
+  set("pool_"+k,{v:VER,gv:ver(k),t:Date.now(),l:out,lost,todo}); return out;
 }
 const usable=(l,skip)=>l.filter(t=>!banned.has(t.u)&&!skip.has(t.u)&&!($("clean").checked&&t.x)&&!($("only").checked&&t.tier>2));
 const heat=e=>Math.pow(2,(e-3)*(energy-3)*1.1);
@@ -377,8 +379,8 @@ for(const [id,d] of [["clean",true],["only",true],["smooth",true]]){$(id).checke
 function editor(){const k=$("sel").value,r=k==="res";$("eh").value=hitsOf(k);$("ea").value=artsOf(k).join("\n");$("eaL").hidden=$("imL").hidden=r;if(!r)$("inmix").checked=inMix(k)}
 const forget=k=>{delete pools[k];set("pool_"+k,null);report()};
 $("sel").onchange=editor;
-$("save").onclick=()=>{const k=$("sel").value;set("hit2_"+k,$("eh").value);if(k!=="res"){set("art2_"+k,$("ea").value.split("\n").map(s=>s.trim()).filter(Boolean));set("mix_"+k,$("inmix").checked)}forget(k);say("Guardado")};
-$("reset").onclick=()=>{const k=$("sel").value;set("hit2_"+k,k==="res"?RESCATE:G[k].h);if(k!=="res"){set("art2_"+k,G[k].a);set("mix_"+k,!NOMIX.includes(k))}forget(k);editor();say("Restaurado")};
+$("save").onclick=()=>{const k=$("sel").value;set(hkey(k),$("eh").value);if(k!=="res"){set("art2_"+k,$("ea").value.split("\n").map(s=>s.trim()).filter(Boolean));set("mix_"+k,$("inmix").checked)}forget(k);say("Guardado")};
+$("reset").onclick=()=>{const k=$("sel").value;set(hkey(k),k==="res"?RESCATE:G[k].h);if(k!=="res"){set("art2_"+k,G[k].a);set("mix_"+k,!NOMIX.includes(k))}forget(k);editor();say("Restaurado")};
 $("logout").onclick=()=>{set("tok",null);location.reload()};
 $("login").onclick=run(login);
 $("full").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{})};
