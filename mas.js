@@ -166,3 +166,26 @@ for(const [k,hits,arts] of [
 G.ran={n:"Rancheras",e:3,h:"Volver Volver|Vicente Fernández|4\nPor Tu Maldito Amor|Vicente Fernández|4\nAcá Entre Nos|Vicente Fernández|4\nMujeres Divinas|Vicente Fernández|4\nLa Ley del Monte|Vicente Fernández|4\nEstos Celos|Vicente Fernández|4\nEl Rey|José Alfredo Jiménez|3\nSi Nos Dejan|José Alfredo Jiménez|3\nCien Años|Pedro Infante|3\nMéxico Lindo y Querido|Jorge Negrete|3\nTriste Recuerdo|Antonio Aguilar|3\nPor Mujeres Como Tú|Pepe Aguilar|4\nSombras|Javier Solís|2\nCucurrucucú Paloma|Lola Beltrán|2\nAdiós Amor|Christian Nodal|4\nDe Los Besos Que Te Di|Christian Nodal|4",a:["Vicente Fernández","Alejandro Fernández","Pedro Infante","Javier Solís","Antonio Aguilar","Pepe Aguilar","José Alfredo Jiménez","Ana Gabriel","Christian Nodal"]};
 G.bue={n:"Buenas Épocas",e:2,h:"Cómo Te Extraño Mi Amor|Leo Dan|3\nMary Es Mi Amor|Leo Dan|3\nTe He Prometido|Leo Dan|3\nPuerto Montt|Los Iracundos|2\nY Te Has Quedado Sola|Los Iracundos|2\nFuiste Mía un Verano|Leonardo Favio|2\nElla Ya Me Olvidó|Leonardo Favio|2\nRosa Rosa|Sandro|3\nLa Felicidad|Palito Ortega|4\nY Volveré|Los Ángeles Negros|2\nMurió la Flor|Los Ángeles Negros|2\nHipocresía|Los Pasteles Verdes|2\nEsclavo y Amo|Los Pasteles Verdes|2\nUn Beso y una Flor|Nino Bravo|3\nLibre|Nino Bravo|3\nVivir Así Es Morir de Amor|Camilo Sesto|3\nAlgo de Mí|Camilo Sesto|3\nEl Triste|José José|2\nGavilán o Paloma|José José|2\nMi Gran Noche|Raphael|4\nYo Soy Aquel|Raphael|4\nAmigo|Roberto Carlos|2\nEl Gato Que Está Triste y Azul|Roberto Carlos|2\nY Cómo Es Él|José Luis Perales|2",a:["Leo Dan","Los Iracundos","Leonardo Favio","Los Ángeles Negros","Los Pasteles Verdes","Los Terrícolas","Nino Bravo","Camilo Sesto","José José","Sandro"]};
 NOMIX.push("bue");
+
+/* Buenas Épocas salvadoreña, Hip hop old school y más cumbia, merengue y reguetón */
+const L=(a,i,ts)=>ts.split(";").map(t=>t+"|"+a+"|"+i).join("\n");
+const grow=(k,arts,hits)=>{const g=G[k];g.a=[...new Set([...g.a,...arts])];if(hits)g.h=hits+"\n"+g.h;g.v=(g.v||0)+1;g.pages=2;g.top=20};
+
+grow("bue",["Los Vikings","Hielo Ardiente","Grupo San Miguel","Fiebre Amarilla","Los Apaches","Los Christians","Los Supersónicos","Abracadabra","Luces","Camino de Hormigas","?Camino de Hormigas","Los Diablos","Fórmula V"],
+ [L("Los Vikings",3,"Cien Mujeres;Y En Cambio Tú"),L("Hielo Ardiente",2,"Sentir Que Soy Amado;Señora"),L("Grupo San Miguel",3,"Escríbeme Una Carta"),
+  L("Fiebre Amarilla",2,"Mundo Sin Amor"),L("Los Christians",3,"Me Voy Para Santa Ana"),L("Los Apaches",2,"Enamorado del Amor"),
+  L("Abracadabra",3,"Ayúdame a Olvidar;Quédate;Chao Cariño Chao;Cuando Llegaste Susana")].join("\n"));
+
+G.hip={n:"Hip hop y rap old school",e:4,h:[L("Vanilla Ice",5,"Ice Ice Baby"),L("Tone-Loc",4,"Funky Cold Medina;Wild Thing"),L("MC Hammer",5,"U Can't Touch This;2 Legit 2 Quit"),
+ L("Young MC",4,"Bust a Move"),L("Run-D.M.C.",4,"It's Tricky;Walk This Way"),L("Beastie Boys",4,"(You Gotta) Fight For Your Right"),L("Salt-N-Pepa",4,"Push It;Shoop"),
+ L("Rob Base",5,"It Takes Two"),L("DJ Jazzy Jeff",3,"Summertime"),L("Sir Mix-A-Lot",4,"Baby Got Back"),L("House Of Pain",5,"Jump Around"),L("Kris Kross",5,"Jump"),
+ L("Naughty By Nature",4,"Hip Hop Hooray;O.P.P."),L("Will Smith",4,"Gettin' Jiggy Wit It;Men In Black"),L("Wreckx-N-Effect",4,"Rump Shaker"),L("Digital Underground",4,"The Humpty Dance"),
+ L("Tag Team",5,"Whoomp! (There It Is)"),L("LL COOL J",4,"Mama Said Knock You Out"),L("Sugarhill Gang",4,"Rapper's Delight"),L("Coolio",3,"Gangsta's Paradise;Fantastic Voyage")].join("\n"),
+ a:["Vanilla Ice","Tone-Loc","MC Hammer","Young MC","Run-D.M.C.","Beastie Boys","Salt-N-Pepa","Kris Kross","Naughty By Nature","Sir Mix-A-Lot"],pages:2,top:20};
+
+grow("csv",["Platinum Orquesta","Las Reinas del Sabor"]);
+grow("cmx",["Chico Che","La Tropa Colombiana","Los Karkis","Los Caminantes"]);
+grow("mer",["Juan Luis Guerra","Wilfrido Vargas","Sergio Vargas","Los Hermanos Rosario","Eddy Herrera","Toño Rosario","Olga Tañón","Elvis Crespo","Proyecto Uno","Sandy & Papo","Rikarena","Las Chicas del Can","Milly Quezada","Kinito Méndez","Fernando Villalona","Jossie Esteban"]);
+grow("old",["Daddy Yankee","Don Omar","Wisin & Yandel","Tego Calderón","Héctor \"El Father\"","Ivy Queen","Zion & Lennox","Plan B","Nicky Jam","Alexis & Fido","Tito El Bambino","Angel & Khriz","Rakim & Ken-Y","Arcángel"]);
+grow("new",["Bad Bunny","Karol G","J Balvin","Maluma","Feid","Rauw Alejandro","Ozuna","Myke Towers","Anuel AA","Sech","Manuel Turizo","Ryan Castro","Young Miko","Quevedo"]);
+grow("per",["Daddy Yankee","Plan B","Jowell & Randy","Ñengo Flow","De La Ghetto","Alexis & Fido","Wisin & Yandel","Bad Bunny"]);
