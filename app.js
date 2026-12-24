@@ -339,6 +339,22 @@ $("pause").onclick=run(async()=>{
   else await api("/me/player/play?device_id="+(await device()).id,{method:"PUT"});
   poll(500);
 });
+/* mover dentro de la canción o volver a la anterior */
+async function seek(to){
+  radioStop(); const s=await api("/me/player"); if(!s?.item)throw new Error("No hay ninguna canción sonando");
+  const ms=Math.min(Math.max(0,to(s.progress_ms)),s.item.duration_ms-2000);
+  clearTimeout(endT); await api("/me/player/seek?position_ms="+Math.round(ms),{method:"PUT"});
+  if(now){now.p=ms;now.at=Date.now()} poll(700);
+}
+$("again").onclick=run(()=>seek(()=>0));
+$("back").onclick=run(()=>seek(p=>p-15000));
+$("fwd").onclick=run(()=>seek(p=>p+15000));
+$("prev").onclick=run(async()=>{
+  if(moving)return; radioStop(); moving=true; clearTimeout(endT);
+  try{await faded(id=>api("/me/player/previous?device_id="+id,{method:"POST"}),now?.playing)}
+  catch(e){throw /403/.test(e.message)?new Error("No hay canción anterior en esta lista"):e}
+  finally{moving=false; poll(700)}
+});
 $("ban").onclick=()=>{if(!now)return;banned.add(now.u);set("banned",[...banned]);$("skip").onclick()};
 $("rescue").onclick=run(async()=>{
   ++seq; let t;
