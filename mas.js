@@ -154,3 +154,11 @@ for(const k in MAS){
   const l=MAS[k].split("\n").flatMap(r=>{const [e,a,s]=r.split("~");return s.split(";").map(n=>`${n}|${a}|${e}`)});
   G[k].h=(G[k].h?G[k].h+"\n":"")+l.join("\n");
 }
+
+/* Más cumbia: más artistas, dos páginas por artista y 10 canciones por artista en Solo éxitos */
+for(const [k,hits,arts] of [
+["csv","El Majahual|Los Hermanos Flores|4\nApulo Mamá|Los Hermanos Flores|4\nLa Tanga|Los Hermanos Flores|4\nLa Brujita|Aniceto Molina|4\nAgüita de Coco|Los Fantasmas del Caribe|4\nCelos|Grupo Coco|3\nJugo de Caña|Orquesta La Boa|4\nEl Sombrero Azul|Salsa Clave|3",
+ ["Los Fantasmas del Caribe","Grupo Coco","Orquesta La Boa","Salsa Clave","Los Cumbia Loca","?cumbia El Salvador orquesta"]],
+["cmx","",["Grupo Soñador","Alberto Pedraza","La Sonora Kaliente","Grupo Kual","Fito Olivares","Rigo Tovar","Grupo Bryndis","Liberación","Kumbia Kings","Margarita la Diosa de la Cumbia","Tropicalísimo Apache","Sonido Mazter"]]]){
+  const g=G[k]; if(hits)g.h+="\n"+hits; g.a=[...new Set([...g.a,...arts])]; g.v=1; g.pages=2; g.top=20;
+}

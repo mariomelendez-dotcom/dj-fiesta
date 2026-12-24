@@ -63,15 +63,18 @@ const byArtist=(t,a)=>t.artists.some(x=>{const p=norm(x.name),q=norm(a);return p
 const sameSong=(t,n)=>{const p=norm(base(t.name)),q=norm(base(n));return p===q||(q.length>4&&p.startsWith(q))||(p.length>4&&q.startsWith(p))};
 const memo=new Map(Object.entries(get("memo",{}))), inflight=new Map();
 const lite=t=>({uri:t.uri,name:t.name,explicit:t.explicit,duration_ms:t.duration_ms,album:{name:t.album.name,images:(t.album.images||[]).slice(-2)},artists:t.artists.map(a=>({name:a.name}))});
+const saveMemo=()=>set("memo",Object.fromEntries([...memo].filter(([q])=>!q.startsWith("track:"))));
+saveMemo();
 let gate=Promise.resolve();
 const turn=()=>gate=gate.then(async()=>{const g=slow?GAP_SLOW:GAP_FAST, d=lastQ+g-Date.now();if(d>0)await wait(Math.min(d,g));lastQ=Date.now()});
-const search=q=>{
-  if(memo.has(q))return Promise.resolve(memo.get(q));
-  if(!inflight.has(q))inflight.set(q,(async()=>{
-    await turn(); const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10}));
-    strikes=0; const l=j.tracks.items.filter(okTrack).map(lite); memo.set(q,l); set("memo",Object.fromEntries(memo)); return l;
-  })().finally(()=>inflight.delete(q)));
-  return inflight.get(q);
+const search=(q,off=0)=>{
+  const key=off?q+"#"+off:q;
+  if(memo.has(key))return Promise.resolve(memo.get(key));
+  if(!inflight.has(key))inflight.set(key,(async()=>{
+    await turn(); const j=await api("/search?"+new URLSearchParams({q,type:"track",limit:10,...(off?{offset:off}:{})}));
+    strikes=0; const l=j.tracks.items.filter(okTrack).map(lite); memo.set(key,l); if(!q.startsWith("track:"))saveMemo(); return l;
+  })().finally(()=>inflight.delete(key)));
+  return inflight.get(key);
 };
 async function each(arr,fn){let i=0;await Promise.all([0,1,2].map(async()=>{while(i<arr.length){await fn(arr[i++])}}))}
 async function findHit(h,g){
@@ -84,9 +87,10 @@ async function lookup(h,g){ // cada éxito se busca una sola vez y queda guardad
   const id=hid(h); if(!(id in ids)){ids[id]=await findHit(h,g)||0;set("ids",ids)}
   return ids[id]?{...ids[id],g,e:h.e,tier:1}:null;
 }
+const fresh=(k,c)=>!!c&&c.v===VER&&(c.gv||0)===(G[k]?.v||0)&&Date.now()-c.t<STALE;
 function pool(k){
   if(pools[k]&&(!partial.has(k)||Date.now()<coolUntil))return Promise.resolve(pools[k]);
-  const c=get("pool_"+k,null); if(c&&c.v===VER&&Date.now()-c.t<STALE)return Promise.resolve(pools[k]=c.l);
+  const c=get("pool_"+k,null); if(fresh(k,c))return Promise.resolve(pools[k]=c.l);
   return loading[k]||(loading[k]=makePool(k).finally(()=>delete loading[k]));
 }
 async function makePool(k){
@@ -95,8 +99,12 @@ async function makePool(k){
   let blocked=null;
   await each(artsOf(k),async s=>{if(blocked)return;try{
     const free=s.startsWith("?"), y=G[k].y?" year:"+G[k].y:"";
-    const it=await search(free?s.slice(1)+y:`artist:"${s}"${y}`);
-    it.filter(t=>free||byArtist(t,s)).forEach((t,i)=>raw.push([t,i]));
+    const q=free?s.slice(1)+y:`artist:"${s}"${y}`;
+    for(let pg=0;pg<(free?1:G[k].pages||1);pg++){
+      const it=await search(q,pg*10);
+      it.filter(t=>free||byArtist(t,s)).forEach((t,i)=>raw.push([t,pg*10+i]));
+      if(it.length<5)break;
+    }
   }catch(e){blocked=e}});
   const miss=[]; let todo=0, budget=NOW_MAX;
   hits.forEach((h,i)=>{const m=raw.find(([t])=>byArtist(t,h.a)&&sameSong(t,h.n)&&!LIVE.test(t.name));if(!m)return miss.push(h);
@@ -106,10 +114,10 @@ async function makePool(k){
   await each(miss,async h=>{
     if(!(hid(h) in ids)&&(blocked||budget--<=0)){todo++;return}
     try{const t=await lookup(h,g);t?add(t):lost.push(h.n+" ("+h.a+")")}catch(e){blocked=e;todo++}});
-  raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<5&&!LIVE.test(t.name)?2:3)));
+  raw.filter(([t])=>t.duration_ms>9e4&&t.duration_ms<6e5).sort((a,b)=>a[1]-b[1]).forEach(([t,i])=>add(slim(t,g,ge,i<(G[k]?.top||5)&&!LIVE.test(t.name)?2:3)));
   if(blocked){if(!out.length)throw blocked;pools[k]=out;partial.add(k);return out} // incompleto: no se guarda
   pools[k]=out; partial.delete(k);
-  set("pool_"+k,{v:VER,t:Date.now(),l:out,lost,todo}); return out;
+  set("pool_"+k,{v:VER,gv:G[k]?.v||0,t:Date.now(),l:out,lost,todo}); return out;
 }
 const usable=(l,skip)=>l.filter(t=>!banned.has(t.u)&&!skip.has(t.u)&&!($("clean").checked&&t.x)&&!($("only").checked&&t.tier>2));
 const heat=e=>Math.pow(2,(e-3)*(energy-3)*1.1);
@@ -150,7 +158,7 @@ const total=()=>allIds().length, done=()=>allIds().filter(i=>i in ids).length;
 async function prepare(quiet){
   if(prepping)return; prepping=true; slow=true;
   try{for(const k of [...KEYS,"res"]){
-    const c=get("pool_"+k,null); if(c&&c.v===VER&&Date.now()-c.t<STALE)continue;
+    const c=get("pool_"+k,null); if(fresh(k,c))continue;
     doing="Preparando "+(G[k]?.n||"Rescate")+"..."; status(); await pool(k); report();
   }}catch(e){if(!quiet)say(e.message)}
   prepping=false; doing=""; report(); fill();
@@ -187,6 +195,22 @@ function report(){
     r.append(p);
   }
   const n=document.createElement("p");n.id="count";r.prepend(n);status();
+}
+
+/* ---------- Ver listas ---------- */
+function lists(){
+  if(!$("dlist").open)return;
+  const k=$("lg").value, c=pools[k]||get("pool_"+k,null)?.l, f=norm($("lf").value), box=$("ll");
+  if(!c){$("lc").textContent="Este género aún no está preparado. Toca Preparar toda la música.";box.replaceChildren();return}
+  const all=usable(c,new Set()), l=all.filter(t=>norm(t.n+" "+t.a).includes(f)).sort((a,b)=>a.a.localeCompare(b.a,"es")||a.n.localeCompare(b.n,"es"));
+  $("lc").textContent=(f?l.length+" de ":"")+all.length+" canciones, "+(all.reduce((s,t)=>s+t.d,0)/36e5).toFixed(1)+" h, "+new Set(all.map(t=>norm(t.a.split(",")[0]))).size+" artistas";
+  box.replaceChildren(...l.map(t=>{
+    const d=document.createElement("div"),m=document.createElement("div"),a=document.createElement("div"),b=document.createElement("button"),x=document.createElement("button");
+    d.className="song";m.textContent=t.n;a.className="muted";a.textContent=t.a+(t.tier===1?" · Éxito":"");m.append(a);b.textContent="Poner siguiente";x.textContent="Quitar";
+    b.onclick=run(async()=>{b.disabled=true;try{await api("/me/player/queue?uri="+encodeURIComponent(t.u),{method:"POST"})}catch(e){b.disabled=false;throw e}
+      info[t.u]=t;reqs.push(t.u);persist();clearTimeout(endT);b.textContent="Agregada";paint()});
+    x.onclick=()=>{banned.add(t.u);set("banned",[...banned]);lists()};
+    d.append(m,b,x);return d}));
 }
 
 /* ---------- Reproducción ---------- */
@@ -290,6 +314,8 @@ for(const k of KEYS){
   $("sel").add(new Option(G[k].n,k));$("setG").add(new Option(G[k].n,k));
 }
 $("sel").add(new Option("Rescate","res"));
+for(const k of KEYS)$("lg").add(new Option(G[k].n,k));
+$("dlist").ontoggle=lists;$("lg").onchange=()=>{$("lf").value="";lists()};$("lf").oninput=lists;
 $("atEnd").onclick=()=>{when="end";set("when",when);paint()};
 $("atNow").onclick=()=>{when="now";set("when",when);paint()};
 $("goNow").onclick=run(async()=>{if(pending)await start(pending.uris,pending.mode)});
