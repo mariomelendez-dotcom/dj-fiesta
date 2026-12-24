@@ -404,6 +404,24 @@ $("mkset").onclick=run(async()=>{
   out.append(name+": "+pick.length+" canciones, "+(ms/36e5).toFixed(1)+" h. ",a);
 });
 $("prep").onclick=()=>prepare(false);
+/* Pasar la música preparada a otro dispositivo (sin la sesión de Spotify) */
+const SHARE=/^dj_(pool_|hit\d*_|art2_|mix_|ids$|wanted$|banned$|cid$)/;
+$("exp").onclick=()=>{
+  const data={}; for(const k of Object.keys(localStorage))if(SHARE.test(k))data[k]=localStorage.getItem(k);
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"dj-fiesta",data})],{type:"application/json"}));
+  a.download="dj-fiesta-musica.json"; document.body.append(a); a.click(); a.remove();
+  say("Archivo guardado en Descargas: dj-fiesta-musica.json");
+};
+$("imp").onclick=()=>$("impf").click();
+$("impf").onchange=run(async()=>{
+  const f=$("impf").files[0]; if(!f)return; $("impf").value="";
+  let j; try{j=JSON.parse(await f.text())}catch(e){}
+  if(j?.app!=="dj-fiesta"||!j.data)throw new Error("Ese archivo no es de DJ Fiesta");
+  localStorage.removeItem("dj_memo");
+  try{for(const [k,v] of Object.entries(j.data))if(SHARE.test(k))localStorage.setItem(k,v)}
+  catch(e){throw new Error("No hay espacio en este navegador para importar")}
+  location.reload();
+});
 for(const [id,d] of [["clean",true],["only",true],["smooth",true]]){$(id).checked=get(id,d);$(id).onchange=()=>{set(id,$(id).checked);if(id!=="smooth"){report();if(mode)change(pending?.mode||mode,"lista con el nuevo filtro")}}}
 function editor(){const k=$("sel").value,r=k==="res";$("eh").value=hitsOf(k);$("ea").value=artsOf(k).join("\n");$("eaL").hidden=$("imL").hidden=r;if(!r)$("inmix").checked=inMix(k)}
 const forget=k=>{delete pools[k];set("pool_"+k,null);report()};
