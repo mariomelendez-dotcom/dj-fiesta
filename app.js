@@ -56,6 +56,7 @@ async function api(path,opt={},retry=2){
 const BAD=/karaoke|tribute|tributo|made famous|en el estilo|originally performed|ringtone|8d audio|sped up|slowed|nightcore/i;
 const LIVE=/\b(live|en vivo|en directo|remix|acoustic|acústic)/i;
 const hkey=k=>k==="res"?"hit40_res":"hit2_"+k;
+if(!get("fix1",0)){for(const k of ["hit2_csv","art2_csv","mix_csv"])localStorage.removeItem("dj_"+k);set("fix1",1)}
 const hitsOf=k=>k==="res"?get("hit40_res",RESCATE):get("hit2_"+k,G[k].h), artsOf=k=>k==="res"?[]:get("art2_"+k,G[k].a);
 const inMix=k=>get("mix_"+k,!NOMIX.includes(k));
 const parse=t=>[...new Map(t.split("\n").map(l=>l.split("|").map(s=>s.trim())).filter(p=>p[0]&&p[1]).map(p=>[norm(p[0])+"|"+norm(p[1]),p])).values()].map(p=>({n:p[0],a:p[1],e:Math.min(5,Math.max(1,+p[2]||3))}));
@@ -427,7 +428,8 @@ function editor(){const k=$("sel").value,r=k==="res";$("eh").value=hitsOf(k);$("
 const forget=k=>{delete pools[k];set("pool_"+k,null);report()};
 $("sel").onchange=editor;
 $("save").onclick=()=>{const k=$("sel").value;set(hkey(k),$("eh").value);if(k!=="res"){set("art2_"+k,$("ea").value.split("\n").map(s=>s.trim()).filter(Boolean));set("mix_"+k,$("inmix").checked)}forget(k);say("Guardado")};
-$("reset").onclick=()=>{const k=$("sel").value;set(hkey(k),k==="res"?RESCATE:G[k].h);if(k!=="res"){set("art2_"+k,G[k].a);set("mix_"+k,!NOMIX.includes(k))}forget(k);editor();say("Restaurado")};
+const unfix=k=>{for(const x of [hkey(k),"art2_"+k,"mix_"+k])localStorage.removeItem("dj_"+x)};
+$("reset").onclick=()=>{const k=$("sel").value;unfix(k);forget(k);editor();say("Restaurado")};
 $("logout").onclick=()=>{set("tok",null);location.reload()};
 $("login").onclick=run(login);
 $("full").onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{})};

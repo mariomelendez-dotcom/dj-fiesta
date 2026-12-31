@@ -244,3 +244,13 @@ Nouvelle Vague=2=Just Can't Get Enough;In a Manner of Speaking;Love Will Tear Us
 Karen Souza=2=Creep;Do You Really Want to Hurt Me`),
  a:["Karen Souza","Nouvelle Vague","Olivia Ong","?bossa nova covers","?bossa n stones","?bossa n marley"],pages:2,top:20};
 NOMIX.push("bos");
+
+/* Más cumbia salvadoreña y reguetón; Perreo intenso y Urbano */
+grow("csv",["Los Hermanos Lovo","La Chanchona de Arcadio","?chanchona de Morazán","?cumbia guanaca"]);
+grow("old",["Jowell & Randy","Trébol Clan","Yaga & Mackie","Baby Ranks","Julio Voltio","Magnate & Valentino"]);
+grow("new",["Blessd","Mora","Jhayco","Farruko","Dei V","Cris MJ","FloyyMenor","Lenny Tavárez"]);
+G.pin={n:"Perreo intenso",e:5,h:[L("Bad Bunny",5,"Safaera;Yo Perreo Sola"),L("Plan B",5,"Candy;Es un Secreto;Si No Le Contesto"),L("Daddy Yankee",5,"Rompe;Lo Que Pasó, Pasó"),
+ L("Wisin & Yandel",5,"Noche de Sexo;Mírala Bien"),L("Don Omar",4,"Pobre Diabla"),L("Calle 13",5,"Atrévete-Te-Te"),L("Zion & Lennox",4,"Yo Voy"),L("Karol G",5,"Gatúbela"),L("Rosalía",4,"Saoco"),L("FloyyMenor",4,"Gata Only")].join("\n"),
+ a:["Jowell & Randy","Ñengo Flow","De La Ghetto","Yaga & Mackie","Plan B","Alexis & Fido","?perreo intenso","?perreo duro"],pages:2,top:20};
+G.urb={n:"Urbano",e:4,h:[L("El Alfa",5,"La Mamá de la Mamá;Suave"),L("Bryant Myers",4,"Esclava"),L("Bad Bunny",4,"Soy Peor"),L("Jhayco",4,"No Me Conoce"),L("Rochy RD",4,"Ella No Es Tuya")].join("\n"),
+ a:["Eladio Carrión","Mora","El Alfa","Bryant Myers","Arcángel","Álvaro Díaz","Duki","Trueno","Tokischa","Rochy RD"],pages:2,top:20};
