@@ -405,8 +405,37 @@ $("mkset").onclick=run(async()=>{
   out.append(name+": "+pick.length+" canciones, "+(ms/36e5).toFixed(1)+" h. ",a);
 });
 $("prep").onclick=()=>prepare(false);
+/* Una playlist privada en Spotify por cada lista; al repetir se actualizan, no se duplican */
+let saving=false;
+$("allpl").onclick=run(async()=>{
+  const out=$("plOut"); out.replaceChildren();
+  if(!(get("tok",{}).s||"").includes(NEED)){
+    const b=document.createElement("button");b.textContent="Dar permiso para guardar playlists";b.onclick=run(login);out.append(b);return}
+  if(saving)return; saving=true;
+  try{
+    const all=KEYS.map(k=>[k,G[k].n,get("pool_"+k,null)?.l]).concat([["res","Rescate",get("pool_res",null)?.l],["ped","Pedidos",wanted()]]);
+    const done=get("plists",{}), missing=[]; let ok=0;
+    for(const [k,n,l] of all){
+      const uris=usable(l||[],new Set()).map(t=>t.u);
+      if(!uris.length){if(k!=="ped")missing.push(n);continue}
+      const sig=uris.join();
+      let h=0; for(let i=0;i<sig.length;i++)h=(h*31+sig.charCodeAt(i))|0;
+      const p=done[k]||{};
+      if(p.h!==h){
+        out.textContent="Guardando "+n+" ("+uris.length+" canciones)...";
+        if(!p.id){p.id=(await api("/me/playlists",{method:"POST",body:{name:"DJ Fiesta - "+n,description:"Creado con DJ de Fiesta",public:false}})).id;done[k]=p;set("plists",done)}
+        for(let i=0;i<uris.length;i+=100){
+          await api("/playlists/"+p.id+"/items",{method:i?"POST":"PUT",body:{uris:uris.slice(i,i+100)}}); await wait(500)}
+        p.h=h; done[k]=p; set("plists",done);
+      }
+      ok++;
+    }
+    out.textContent="Listo: "+ok+" playlists en tu Spotify, con nombre DJ Fiesta."+(missing.length?" Sin preparar: "+missing.join(", ")+".":"");
+  }catch(e){out.textContent="Se detuvo: "+e.message+". Vuelve a tocar el botón y sigue donde quedó."}
+  finally{saving=false}
+});
 /* Pasar la música preparada a otro dispositivo (sin la sesión de Spotify) */
-const SHARE=/^dj_(pool_|hit\d*_|art2_|mix_|ids$|wanted$|banned$|cid$)/;
+const SHARE=/^dj_(pool_|hit\d*_|art2_|mix_|ids$|wanted$|banned$|cid$|plists$)/;
 $("exp").onclick=()=>{
   const data={}; for(const k of Object.keys(localStorage))if(SHARE.test(k))data[k]=localStorage.getItem(k);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"dj-fiesta",data})],{type:"application/json"}));
